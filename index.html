@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MandiPulse AI — Agricultural Supply-Demand & Price Volatility Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #10251d;
+      --forest: #123f31;
+      --leaf: #19a875;
+      --lime: #d8f276;
+      --cream: #f5f7ef;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 5rem;
+    }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 5% 12%, rgba(216, 242, 118, .18), transparent 24rem),
+        radial-gradient(circle at 96% 35%, rgba(25, 168, 117, .10), transparent 28rem),
+        var(--cream);
+      color: var(--ink);
+    }
+
+    .field-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: .55;
+      -webkit-mask-image: linear-gradient(180deg, transparent 4%, rgba(0, 0, 0, .28) 32%, #000 74%);
+      mask-image: linear-gradient(180deg, transparent 4%, rgba(0, 0, 0, .28) 32%, #000 74%);
+    }
+    .field-backdrop svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      filter: saturate(1.08);
+    }
+    .backdrop-crop {
+      transform-box: fill-box;
+      transform-origin: 50% 100%;
+      animation: field-sway 5.2s ease-in-out infinite alternate;
+    }
+    .backdrop-crop--breeze {
+      animation-duration: 6.4s;
+      animation-delay: -2.7s;
+    }
+    .backdrop-crop--gust {
+      animation-duration: 4.3s;
+      animation-delay: -1.2s;
+    }
+    main {
+      position: relative;
+      z-index: 1;
+    }
+
+    h1, h2, h3, .display-font { font-family: 'Manrope', sans-serif; }
+    .card {
+      background: rgba(255, 255, 255, .74);
+      border: 1px solid rgba(18, 63, 49, .10);
+      border-radius: 1.1rem;
+      box-shadow: 0 12px 32px rgba(16, 37, 29, .07);
+      backdrop-filter: blur(12px);
+      transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(25, 168, 117, .22);
+      box-shadow: 0 16px 40px rgba(16, 37, 29, .10);
+    }
+    input[type="range"] { accent-color: var(--leaf); }
+    input, select {
+      transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--leaf) !important;
+      box-shadow: 0 0 0 3px rgba(25, 168, 117, .12);
+    }
+    button, a, label { -webkit-tap-highlight-color: transparent; }
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .025;
+      z-index: 100;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E");
+    }
+    .hero-grid {
+      background-color: rgba(18, 63, 49, .76);
+      background-image:
+        linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+      background-size: 28px 28px;
+      isolation: isolate;
+      min-height: 350px;
+    }
+    .farm-scene {
+      position: absolute;
+      inset: 0 0 0 auto;
+      width: 68%;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: .94;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 20%);
+      mask-image: linear-gradient(90deg, transparent 0%, #000 20%);
+    }
+    .farm-scene::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, #123f31 0%, rgba(18, 63, 49, .56) 10%, transparent 40%),
+        linear-gradient(0deg, rgba(18, 63, 49, .26), transparent 28%);
+    }
+    .farm-scene svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      filter: saturate(1.15) brightness(1.08);
+    }
+    .farm-sun {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: sun-breathe 5s ease-in-out infinite;
+    }
+    .farm-cloud {
+      animation: cloud-drift 24s ease-in-out infinite alternate;
+    }
+    .farm-cloud--far { animation-delay: -12s; }
+    .farm-crops {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+      animation: crop-sway 4.5s ease-in-out infinite alternate;
+    }
+    .farm-crops--slow { animation-delay: -2.2s; }
+    .farm-tractor {
+      animation: tractor-bob 3s ease-in-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .farm-wheel {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: wheel-roll 6s linear infinite;
+    }
+    .hero-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: .55rem;
+      border: 1px solid rgba(216, 242, 118, .38);
+      border-radius: 9999px;
+      background: rgba(216, 242, 118, .12);
+      padding: .7rem 1rem;
+      color: #e8f7af;
+      font-size: .8rem;
+      font-weight: 700;
+      transition: background .2s ease, transform .2s ease, border-color .2s ease;
+    }
+    .hero-cta:hover {
+      transform: translateY(-2px);
+      border-color: rgba(216, 242, 118, .7);
+      background: rgba(216, 242, 118, .2);
+    }
+    .hero-cta:focus-visible {
+      outline: 3px solid #d8f276;
+      outline-offset: 3px;
+    }
+    .scroll-progress {
+      position: fixed;
+      inset: 0 auto auto 0;
+      z-index: 60;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(90deg, #d8f276, #19a875, #f3c768);
+      transform: scaleX(0);
+      transform-origin: left center;
+      pointer-events: none;
+    }
+    html.motion-ready [data-reveal] {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity .65s ease, transform .65s cubic-bezier(.2, .75, .25, 1);
+    }
+    html.motion-ready [data-reveal].is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    html.motion-ready [data-reveal="late"] {
+      transition-delay: .12s;
+    }
+    .pulse-dot {
+      box-shadow: 0 0 0 rgba(216, 242, 118, .55);
+      animation: pulse-ring 2s infinite;
+    }
+    @keyframes pulse-ring {
+      70% { box-shadow: 0 0 0 8px rgba(216, 242, 118, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(216, 242, 118, 0); }
+    }
+    .ticker-track { animation: ticker 22s linear infinite; }
+    @keyframes ticker {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+    @keyframes sun-breathe {
+      from { transform: scale(.98); opacity: .88; }
+      to { transform: scale(1.05); opacity: 1; }
+    }
+    @keyframes cloud-drift {
+      from { transform: translateX(-7px); }
+      to { transform: translateX(16px); }
+    }
+    @keyframes crop-sway {
+      from { transform: rotate(-1.5deg); }
+      to { transform: rotate(1.5deg); }
+    }
+    @keyframes tractor-bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+    @keyframes wheel-roll {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes field-sway {
+      from { transform: rotate(-2.2deg) translateX(-1px); }
+      to { transform: rotate(2.2deg) translateX(1px); }
+    }
+    .metric-glow { position: relative; overflow: hidden; }
+    .metric-glow::after {
+      content: '';
+      position: absolute;
+      width: 8rem;
+      height: 8rem;
+      right: -4rem;
+      top: -5rem;
+      border-radius: 9999px;
+      background: rgba(216, 242, 118, .22);
+      filter: blur(2px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    }
+    @media (max-width: 640px) {
+      .field-backdrop { opacity: .30; }
+      .hero-grid { min-height: 420px; }
+      .farm-scene {
+        inset: auto 0 0;
+        width: 100%;
+        height: 57%;
+        opacity: .7;
+        -webkit-mask-image: linear-gradient(0deg, #000 12%, transparent 100%);
+        mask-image: linear-gradient(0deg, #000 12%, transparent 100%);
+      }
+      .farm-scene::after {
+        background: linear-gradient(0deg, rgba(18, 63, 49, .16), #123f31 96%);
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <div class="grain" aria-hidden="true"></div>
+  <div class="field-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="backdropEarth" x2="0" y2="1">
+          <stop stop-color="#b9ae69" stop-opacity=".18"/>
+          <stop offset="1" stop-color="#345e3f" stop-opacity=".62"/>
+        </linearGradient>
+        <linearGradient id="backdropWheat" x2="0" y2="1">
+          <stop stop-color="#d8c779"/>
+          <stop offset=".45" stop-color="#8e9b4e"/>
+          <stop offset="1" stop-color="#365e3c"/>
+        </linearGradient>
+        <radialGradient id="backdropHaze">
+          <stop stop-color="#e8d18c" stop-opacity=".3"/>
+          <stop offset="1" stop-color="#e8d18c" stop-opacity="0"/>
+        </radialGradient>
+        <g id="fieldWheat" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M0 2C-5-49 5-105 0-190" fill="none" stroke="#667b42" stroke-width="5"/>
+          <path d="M-1-51C-28-76-42-67-40-55-26-42-12-39-1-42Zm1-43c26-25 43-16 39-4-12 15-26 20-39 17Zm0-43c-23-21-37-15-34-4 10 12 22 17 34 15Z" fill="#728c4a" stroke="#47643b" stroke-width="2"/>
+          <path d="M-2-52C-19-67-32-66-40-55m40-40c17-17 30-17 39-4M0-137c-14-14-25-14-34-4" fill="none" stroke="#a9b56b" stroke-width="2"/>
+          <path d="M0-183C-12-196-17-208-17-219m17 37c13-14 19-28 19-41m-18 17c-8-12-10-24-9-35m10 51c9-8 15-18 18-30" fill="none" stroke="#b6a45e" stroke-width="3"/>
+          <g fill="#c6b36b" stroke="#927d46" stroke-width="1.5">
+            <ellipse cx="-13" cy="-207" rx="4" ry="9" transform="rotate(-32 -13 -207)"/>
+            <ellipse cx="-8" cy="-216" rx="4" ry="9" transform="rotate(-25 -8 -216)"/>
+            <ellipse cx="-2" cy="-222" rx="4" ry="9" transform="rotate(-12 -2 -222)"/>
+            <ellipse cx="7" cy="-207" rx="4" ry="9" transform="rotate(32 7 -207)"/>
+            <ellipse cx="13" cy="-216" rx="4" ry="9" transform="rotate(25 13 -216)"/>
+            <ellipse cx="18" cy="-225" rx="4" ry="9" transform="rotate(12 18 -225)"/>
+          </g>
+        </g>
+      </defs>
+      <ellipse cx="800" cy="595" rx="980" ry="260" fill="url(#backdropHaze)"/>
+      <path d="M0 580 180 526 360 570 560 500 760 557 990 497 1205 555 1410 514 1600 555V900H0Z" fill="#678351" opacity=".22"/>
+      <path d="M0 633Q235 584 460 612T910 606T1320 614T1600 598V900H0Z" fill="url(#backdropEarth)" opacity=".76"/>
+      <g fill="none" stroke="#8e8b50" stroke-width="3" opacity=".24">
+        <path d="M0 900Q350 685 800 608"/>
+        <path d="M240 900Q510 690 800 608"/>
+        <path d="M510 900Q690 695 800 608"/>
+        <path d="M1090 900Q910 695 800 608"/>
+        <path d="M1360 900Q1080 690 800 608"/>
+        <path d="M1600 900Q1250 685 800 608"/>
+        <path d="M0 744Q420 634 800 608T1600 744"/>
+        <path d="M0 822Q430 667 800 608T1600 822"/>
+      </g>
+      <g opacity=".54">
+        <g transform="translate(30 674) scale(.38)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(190 666) scale(.4)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(355 661) scale(.42)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(520 664) scale(.39)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(690 658) scale(.43)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(855 663) scale(.4)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(1020 658) scale(.43)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(1190 665) scale(.4)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(1360 660) scale(.42)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(1530 665) scale(.4)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+      </g>
+      <g opacity=".74">
+        <g transform="translate(45 813) scale(.65)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(220 804) scale(.7)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(400 808) scale(.67)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(580 799) scale(.72)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(760 808) scale(.67)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(940 801) scale(.72)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(1120 808) scale(.67)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(1300 800) scale(.72)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(1480 809) scale(.68)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+      </g>
+      <g opacity=".88">
+        <g transform="translate(-65 990) scale(1.02)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(155 1000) scale(1.12)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(390 986) scale(1.04)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(630 1002) scale(1.14)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(875 990) scale(1.06)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+        <g transform="translate(1110 1000) scale(1.12)"><use class="backdrop-crop" href="#fieldWheat"/></g>
+        <g transform="translate(1350 986) scale(1.04)"><use class="backdrop-crop backdrop-crop--breeze" href="#fieldWheat"/></g>
+        <g transform="translate(1580 1000) scale(1.12)"><use class="backdrop-crop backdrop-crop--gust" href="#fieldWheat"/></g>
+      </g>
+    </svg>
+  </div>
+  <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
+
+  <!-- Top Command Header -->
+  <header class="bg-[#10251d]/95 text-white border-b border-white/10 sticky top-0 z-30 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-[#d8f276] text-[#10251d] flex items-center justify-center font-extrabold text-lg shadow-lg shadow-lime-300/10">
+          M<span class="-ml-1">P</span>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-lg tracking-tight leading-tight">
+            MandiPulse <span class="text-[#d8f276]">AI</span>
+            <span class="text-[10px] font-bold bg-white/10 text-white/70 px-2 py-1 rounded-full ml-1 uppercase tracking-wider">Market OS</span>
+          </h1>
+          <p class="text-xs text-white/55" data-i18n="tagline">Turn mandi data into sharper harvest decisions.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="languageSelect" onchange="setLanguage(this.value)" aria-label="Website language" class="text-xs bg-white/[0.07] text-white px-3 py-2 rounded-full border border-white/10">
+          <option value="kn">ಕನ್ನಡ</option>
+          <option value="hi">हिन्दी</option>
+          <option value="en" selected>English</option>
+        </select>
+        <span id="sourceBadge" class="text-xs bg-white/[0.07] text-white/70 px-3 py-2 rounded-full border border-white/10">
+          <span data-i18n="datasetLoading">Dataset: Loading...</span>
+        </span>
+        <button onclick="refreshOfficialData()" data-i18n="officialRefresh" class="text-xs bg-[#19a875]/20 hover:bg-[#19a875]/35 text-[#d8f276] px-3 py-2 rounded-full border border-[#19a875]/35 transition">
+          Refresh official prices
+        </button>
+        <button onclick="loadDemo()" class="text-xs bg-white/[0.07] hover:bg-white/[0.13] text-white px-3 py-2 rounded-full border border-white/10 transition">
+          <span data-i18n="resetDemo">Reset 180d Demo</span>
+        </button>
+        <a href="/api/download-dirty-sample" class="text-xs bg-white/[0.07] hover:bg-white/[0.13] text-white/80 px-3 py-2 rounded-full border border-white/10 transition">
+          <span data-i18n="sampleCsv">Sample CSV</span>
+        </a>
+        <label class="text-xs bg-[#d8f276] hover:bg-[#e4f69b] text-[#10251d] font-bold px-4 py-2 rounded-full cursor-pointer transition shadow-lg shadow-lime-300/10">
+          <span data-i18n="uploadData">+ Upload data</span>
+          <input id="csvInput" type="file" accept=".csv" class="hidden" onchange="uploadCSV(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto w-full px-4 py-5 space-y-5 flex-1">
+    <!-- Editorial hero -->
+    <section class="hero-grid relative overflow-hidden rounded-[1.75rem] text-white p-6 sm:p-8 lg:p-10" data-reveal>
+      <div class="absolute -right-16 -top-20 h-72 w-72 rounded-full border-[56px] border-[#d8f276]/10"></div>
+      <div class="absolute right-20 bottom-[-5rem] h-48 w-48 rounded-full bg-[#19a875]/20 blur-2xl"></div>
+      <div class="farm-scene" aria-hidden="true">
+        <svg viewBox="0 0 900 440" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="farmSky" x2="0" y2="1">
+              <stop stop-color="#4f9b88"/>
+              <stop offset="1" stop-color="#a8bd71"/>
+            </linearGradient>
+            <linearGradient id="farmField" x2="0" y2="1">
+              <stop stop-color="#557c42"/>
+              <stop offset="1" stop-color="#234d39"/>
+            </linearGradient>
+            <linearGradient id="farmPath" x2="0" y2="1">
+              <stop stop-color="#c5a15e"/>
+              <stop offset="1" stop-color="#745333"/>
+            </linearGradient>
+            <linearGradient id="farmCanopy" x2="0" y2="1">
+              <stop stop-color="#e4bd5e"/>
+              <stop offset="1" stop-color="#be763f"/>
+            </linearGradient>
+          </defs>
+          <rect width="900" height="440" fill="url(#farmSky)"/>
+          <circle class="farm-sun" cx="712" cy="82" r="42" fill="#f3cf70" opacity=".92"/>
+          <g class="farm-cloud" fill="#f4efd6" opacity=".44">
+            <ellipse cx="550" cy="96" rx="50" ry="12"/>
+            <ellipse cx="575" cy="89" rx="23" ry="16"/>
+            <ellipse cx="602" cy="97" rx="33" ry="10"/>
+          </g>
+          <g class="farm-cloud farm-cloud--far" fill="#eaf0d6" opacity=".32">
+            <ellipse cx="272" cy="118" rx="35" ry="9"/>
+            <ellipse cx="292" cy="112" rx="17" ry="12"/>
+            <ellipse cx="312" cy="119" rx="24" ry="8"/>
+          </g>
+          <path d="M0 212 120 156 218 197 344 139 454 202 573 154 682 191 790 139 900 181V278H0Z" fill="#5b7752"/>
+          <path d="M0 236 126 186 243 223 371 174 491 227 633 175 753 223 865 183 900 199V298H0Z" fill="#416747"/>
+          <path d="M0 258Q230 222 450 250T900 239V440H0Z" fill="url(#farmField)"/>
+          <path d="M398 252Q480 264 518 440H624Q563 287 486 246Z" fill="url(#farmPath)" opacity=".92"/>
+          <g fill="none" stroke="#b3a36a" stroke-width="3" opacity=".55">
+            <path d="M20 275Q190 251 380 255"/>
+            <path d="M0 300Q188 270 389 269"/>
+            <path d="M0 333Q181 293 401 283"/>
+            <path d="M0 374Q174 322 414 300"/>
+            <path d="M0 420Q166 355 430 316"/>
+            <path d="M567 258Q728 253 900 277"/>
+            <path d="M584 279Q748 277 900 310"/>
+            <path d="M598 305Q765 307 900 349"/>
+            <path d="M613 334Q783 340 900 393"/>
+            <path d="M629 367Q803 379 900 433"/>
+          </g>
+          <g fill="#203f34" opacity=".8">
+            <path d="m105 198 18-68 20 68Z"/><path d="m111 171-13-34 25 14Z"/>
+            <path d="m125 165 17-38 15 42Z"/>
+            <path d="m823 190 22-78 24 78Z"/><path d="m833 153-18-36 29 13Z"/>
+            <path d="m850 152 22-43 18 49Z"/>
+          </g>
+          <g class="farm-crops" fill="none" stroke="#d7cd70" stroke-linecap="round">
+            <path d="M530 270v-52m-1 19-9-10m11 18 10-13m-11 24-10-10m11 18 12-12" stroke-width="4"/>
+            <path d="M568 274v-70m-1 22-11-12m12 20 13-16m-14 28-12-11m13 19 14-14" stroke-width="4"/>
+            <path d="M609 272v-59m-1 18-10-11m11 19 12-14m-12 25-11-10m12 18 13-13" stroke-width="4"/>
+            <path d="M648 272v-77m-1 23-12-13m13 22 13-17m-14 29-13-12m14 21 15-15" stroke-width="4"/>
+            <path d="M691 270v-61m-1 18-11-11m12 20 13-15m-14 25-12-10m13 18 13-13" stroke-width="4"/>
+            <path d="M733 270v-71m-1 21-12-12m13 21 14-16m-15 28-12-11m13 20 14-14" stroke-width="4"/>
+          </g>
+          <g class="farm-crops farm-crops--slow" fill="none" stroke="#9bd078" stroke-linecap="round">
+            <path d="M92 310v-42m0 19-14-12m14 22 15-13m-15 25-14-9" stroke-width="5"/>
+            <path d="M149 302v-55m0 22-16-14m16 27 17-15m-17 27-16-10" stroke-width="5"/>
+            <path d="M212 294v-48m0 20-15-13m15 24 16-14m-16 25-15-9" stroke-width="5"/>
+            <path d="M279 286v-47m0 20-15-13m15 24 16-14m-16 25-15-9" stroke-width="5"/>
+          </g>
+          <g class="farm-tractor">
+            <path d="M618 317h90l20 20v24H610v-27Z" fill="#26548a"/>
+            <path d="m632 318 17-25h42l16 25Z" fill="#edc26c"/>
+            <path d="M653 297h29v19h-41Z" fill="#b9d8c8"/>
+            <path d="M618 325h-39v27h41Z" fill="#ca5742"/>
+            <path d="m581 328 13-26h27v26Z" fill="#e8784b"/>
+            <path d="M590 304h24v20h-34Z" fill="#a9cdb9"/>
+            <g class="farm-wheel" fill="#172f2c">
+              <circle cx="602" cy="359" r="14"/><circle cx="602" cy="359" r="5" fill="#9eaa82"/>
+              <circle cx="660" cy="362" r="20"/><circle cx="660" cy="362" r="7" fill="#9eaa82"/>
+              <circle cx="711" cy="360" r="14"/><circle cx="711" cy="360" r="5" fill="#9eaa82"/>
+            </g>
+          </g>
+          <g transform="translate(770 306)">
+            <path d="M0 25h86l-10 48H10Z" fill="#795239"/>
+            <path d="M-5 20h96v12H-5Z" fill="#d5aa5a"/>
+            <path d="M16 20 5 7m19 13 3-17m17 17L45 4m19 16L73 5" stroke="#557b43" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="8" cy="18" r="10" fill="#d77d46"/><circle cx="47" cy="12" r="11" fill="#e3c15f"/>
+            <circle cx="72" cy="16" r="10" fill="#b75d42"/>
+          </g>
+          <path d="M0 410Q205 370 400 393t500 1v46H0Z" fill="#193e34" opacity=".52"/>
+        </svg>
+      </div>
+      <div class="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+        <div class="max-w-3xl">
+          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#d8f276] mb-4">
+            <span class="pulse-dot h-2 w-2 rounded-full bg-[#d8f276]"></span>
+            <span data-i18n="heroEyebrow">Live market intelligence</span>
+          </div>
+          <h2 class="display-font text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-[1.08] tracking-tight">
+            <span data-i18n="heroLead">Know where your crop</span> <span class="text-[#d8f276]" data-i18n="heroAccent">earns more.</span>
+          </h2>
+          <p class="mt-4 max-w-2xl text-sm sm:text-base leading-relaxed text-white/65" data-i18n="heroDescription">
+            Forecast prices, spot supply shocks, compare net revenue, and find the best mandi before your harvest leaves the field.
+          </p>
+          <a class="hero-cta mt-6" href="#market-console">
+            <span data-i18n="heroCta">Explore market forecast</span>
+            <span aria-hidden="true">↘</span>
+          </a>
+        </div>
+        <div class="hidden lg:flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.07] p-3 backdrop-blur-sm">
+          <div class="grid h-11 w-11 place-items-center rounded-xl bg-[#d8f276] text-[#123f31] text-xl">↗</div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-white/45" data-i18n="decisionEngine">Decision engine</div>
+            <div class="font-bold" data-i18n="decisionFlow">Forecast → Compare → Act</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Moving insight strip -->
+    <div class="overflow-hidden rounded-full border border-[#123f31]/10 bg-white/70 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#123f31]/70" data-reveal="late">
+      <div class="ticker-track flex w-max whitespace-nowrap">
+        <span class="px-5" data-i18n="tickerPrices">Price intelligence</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerSignals">Supply–demand signals</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerRevenue">Net-revenue optimization</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerRisk">Risk-aware planning</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerPrices">Price intelligence</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerSignals">Supply–demand signals</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerRevenue">Net-revenue optimization</span><span class="text-[#19a875]">◆</span>
+        <span class="px-5" data-i18n="tickerRisk">Risk-aware planning</span><span class="text-[#19a875]">◆</span>
+      </div>
+    </div>
+
+    <!-- Error / Status Banner -->
+    <div id="alertBanner" class="hidden p-3 rounded-lg border text-sm"></div>
+
+    <!-- Data Cleaning & Normalization Audit Strip -->
+    <section class="card p-4 bg-gradient-to-r from-white to-[#edf9f3]" data-reveal>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700" data-i18n="auditTitle">Data Ingestion, Unit Standardization & Cleaning Audit</h2>
+        </div>
+        <span id="dateRangeLabel" class="text-xs text-slate-500 font-mono"></span>
+      </div>
+      <div id="cleaningStats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs"></div>
+    </section>
+
+    <!-- Primary Controls + KPI Strip -->
+    <section id="market-console" class="grid grid-cols-1 lg:grid-cols-12 gap-4 scroll-mt-24" data-reveal>
+      <!-- Control Panel -->
+      <div class="card p-4 lg:col-span-4 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h2 class="font-bold text-sm text-slate-800" data-i18n="simulatorTitle">Market & What-If Simulator</h2>
+          <button onclick="resetSimulators()" class="text-xs text-emerald-700 hover:underline font-medium" data-i18n="resetShocks">Reset Shocks</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="stateLabel">State / UT</label>
+            <select id="stateSelect" onchange="updateDistrictOptions(); runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="districtLabel">District</label>
+            <select id="districtSelect" onchange="runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="commodityLabel">Commodity</label>
+            <select id="commoditySelect" onchange="runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="horizonLabel">Forecast Horizon</label>
+            <select id="horizonSelect" onchange="runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="7" selected data-i18n="forecast7">7 Days Ahead</option>
+              <option value="14" data-i18n="forecast14">14 Days Ahead</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="modelLabel">Forecasting Model</label>
+            <select id="modelSelect" onchange="runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5 bg-white">
+              <option value="auto" selected data-i18n="modelAuto">Auto-Select Best (RMSE)</option>
+              <option value="ridge" data-i18n="modelRidge">Ridge ML (Lag+Weather)</option>
+              <option value="holtwinters" data-i18n="modelHolt">Holt-Winters ETS</option>
+              <option value="moving_avg" data-i18n="modelMoving">7-Day Moving Avg</option>
+              <option value="naive" data-i18n="modelNaive">Naive Baseline</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="batchLabel">Farmer Batch (Quintals)</label>
+            <input id="batchQty" type="number" value="100" min="1" step="10" onchange="runAnalysis()" class="w-full text-sm border border-slate-300 rounded-md px-2.5 py-1.5" />
+          </div>
+        </div>
+
+        <!-- Scenario Sliders -->
+        <div class="space-y-3 pt-2 border-t border-slate-100">
+          <div>
+            <div class="flex justify-between text-xs font-medium mb-1">
+              <span data-i18n="arrivalShock">Crop Arrival Shock</span>
+              <span id="arrivalShockVal" class="font-bold text-slate-800">0%</span>
+            </div>
+            <input id="arrivalShock" type="range" min="-40" max="60" step="5" value="0" oninput="updateSliderLabels()" onchange="runAnalysis()" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-medium mb-1">
+              <span data-i18n="demandShift">Regional Demand Shift</span>
+              <span id="demandShiftVal" class="font-bold text-slate-800">0%</span>
+            </div>
+            <input id="demandShift" type="range" min="-40" max="60" step="5" value="0" oninput="updateSliderLabels()" onchange="runAnalysis()" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs font-medium mb-1">
+              <span data-i18n="rainAnomaly">Weather / Rainfall Anomaly</span>
+              <span id="rainVal" class="font-bold text-slate-800">0 mm</span>
+            </div>
+            <input id="rainAnomaly" type="range" min="-50" max="150" step="10" value="0" oninput="updateSliderLabels()" onchange="runAnalysis()" class="w-full" />
+          </div>
+        </div>
+
+        <!-- Quick Hackathon Scenario Buttons -->
+        <div class="pt-2 border-t border-slate-100">
+          <p class="text-[11px] font-semibold uppercase text-slate-500 mb-1.5" data-i18n="stressTests">One-Click Stress Tests</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="applyPreset(30, 0, 0)" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-2 py-1 rounded">
+              <span data-i18n="arrivalGlut">+30% Arrival Glut</span>
+            </button>
+            <button onclick="applyPreset(0, 20, 0)" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-1 rounded">
+              <span data-i18n="demandSurge">+20% Demand Surge</span>
+            </button>
+            <button onclick="applyPreset(-15, 10, 90)" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2 py-1 rounded">
+              <span data-i18n="rainDisruption">Heavy Rain Disruption</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPIs + Forecast Chart -->
+      <div class="lg:col-span-8 space-y-4">
+        <section class="relative overflow-hidden rounded-2xl bg-[#123f31] p-5 text-white shadow-xl shadow-emerald-950/10">
+          <div class="absolute -right-7 -top-10 h-36 w-36 rounded-full border-[24px] border-[#d8f276]/10"></div>
+          <div class="relative flex items-start gap-3">
+            <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#d8f276] text-[#123f31]" aria-hidden="true">
+              <svg class="h-7 w-7" viewBox="0 0 32 32" fill="none">
+                <path d="M16 27V10m0 8c-5 0-8-3-8-8 5 0 8 3 8 8Zm0-4c0-5 3-8 8-8 0 5-3 8-8 8Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M7 27h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="24" cy="7" r="2" fill="#19a875"/>
+              </svg>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-[.18em] text-[#d8f276]" data-i18n="aiLabel">AI SELL PLAN</div>
+              <h2 class="mt-1 font-bold" data-i18n="aiTitle">When and where to sell</h2>
+              <p id="aiSellOverview" aria-live="polite" class="mt-1 max-w-3xl text-sm leading-relaxed text-white/75">Choose a state, district and crop to generate a forecast-based selling overview.</p>
+              <p id="dataCaveat" class="mt-2 text-[11px] text-white/45"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3 Hero KPIs -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="card metric-glow p-4 border-l-4 border-l-[#19a875]">
+            <div class="text-xs text-slate-500 font-medium" data-i18n="bestMarket">Recommended Best Market</div>
+            <div id="kpiBestMarket" class="text-xl font-extrabold text-emerald-700 mt-0.5">—</div>
+            <div id="kpiAdvantage" class="text-xs text-slate-600 mt-1">Calculating net revenue...</div>
+          </div>
+          <div class="card metric-glow p-4 border-l-4 border-l-blue-500">
+            <div class="text-xs text-slate-500 font-medium" data-i18n="modelSkill">Model Skill vs. Naive Baseline</div>
+            <div id="kpiSkill" class="text-xl font-extrabold text-blue-700 mt-0.5">—</div>
+            <div class="text-xs text-slate-600 mt-1" data-i18n="skillHelp">RMSE improvement on held-out dates</div>
+          </div>
+          <div class="card metric-glow p-4 border-l-4 border-l-amber-500">
+            <div class="text-xs text-slate-500 font-medium" data-i18n="supplyAlerts">Supply-Demand Alerts</div>
+            <div id="kpiAlerts" class="text-xl font-extrabold text-amber-700 mt-0.5">—</div>
+            <div id="kpiAlertSub" class="text-xs text-slate-600 mt-1" data-i18n="alertHelp">Scanning regional mandis...</div>
+          </div>
+        </div>
+
+        <!-- Observed vs Forecasted Chart -->
+        <div class="card p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-sm text-slate-800" data-i18n="chartTitle">Observed Historical vs. Modeled Price Forecast (₹/Quintal)</h3>
+              <p class="text-xs text-slate-500" data-i18n="chartDescription">Solid = Observed Mandi History • Dashed = Forecast & Simulated What-If • Shaded = 90% Prediction Interval</p>
+            </div>
+            <div id="marketChartTabs" class="flex flex-wrap gap-1"></div>
+          </div>
+          <div class="h-72 relative">
+            <canvas id="priceChart"></canvas>
+          </div>
+          <div id="uncertaintyNote" class="mt-3 text-[11px] bg-slate-50 border border-slate-200 rounded p-2 text-slate-600"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supply-Demand Mismatch Cards + Editable Market Parameters -->
+    <section class="card p-4" data-reveal>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="font-bold text-sm text-slate-800" data-i18n="mismatchTitle">Regional Supply-Demand Mismatch & Storage Risk Monitor</h2>
+          <p class="text-xs text-slate-500" data-i18n="mismatchHelp">Adjust local demand, storage capacity, or transport cost to test local constraints.</p>
+        </div>
+      </div>
+      <div id="mismatchGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Net Revenue Comparison + Model Backtest Leaderboard -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4" data-reveal>
+      <!-- Net Revenue Table & Bar Chart -->
+      <div class="card p-4 lg:col-span-7 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm text-slate-800" data-i18n="revenueTitle">Net-Revenue Market Comparison (After Transport & Spoilage)</h2>
+        </div>
+        <div id="recommendationReason" class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md p-2.5 font-medium"></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                <th class="py-2 pr-2" data-i18n="rankMandi">Rank / Mandi</th>
+                <th class="py-2 px-2" data-i18n="projectedPrice">Proj. Price</th>
+                <th class="py-2 px-2" data-i18n="grossRevenue">Gross Rev.</th>
+                <th class="py-2 px-2" data-i18n="transport">Transport</th>
+                <th class="py-2 px-2" data-i18n="spoilage">Spoilage</th>
+                <th class="py-2 pl-2 text-right" data-i18n="netRevenue">Net Revenue</th>
+              </tr>
+            </thead>
+            <tbody id="rankingTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="h-44 pt-2">
+          <canvas id="revenueChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Held-Out Backtest Leaderboard + Redistribution Planner -->
+      <div class="lg:col-span-5 space-y-4">
+        <div class="card p-4">
+          <h2 class="font-bold text-sm text-slate-800 mb-1" data-i18n="backtestTitle">Held-Out Backtest vs. Naive Baseline</h2>
+          <p id="backtestSub" class="text-xs text-slate-500 mb-3"></p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                  <th class="py-1.5" data-i18n="backtestModel">Model</th>
+                  <th class="py-1.5" data-i18n="backtestMae">MAE</th>
+                  <th class="py-1.5" data-i18n="backtestRmse">RMSE</th>
+                  <th class="py-1.5" data-i18n="backtestMape">MAPE</th>
+                  <th class="py-1.5 text-right" data-i18n="backtestSkill">vs Naive</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboardBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bonus: Cost-Constrained Redistribution Planner -->
+        <div class="card p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-bold text-sm text-slate-800" data-i18n="redistributionTitle">Surplus-to-Deficit Redistribution Planner</h2>
+            <span class="text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-200" data-i18n="surplusBadge">Bonus Optimizer</span>
+          </div>
+          <div id="redistributionList" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const TRANSLATIONS = {
+      en: {
+        officialRefresh: 'Refresh official prices', decisionEngine: 'Decision engine', decisionFlow: 'Forecast → Compare → Act',
+        tagline: 'Turn mandi data into sharper harvest decisions.', heroEyebrow: 'Live market intelligence',
+        heroLead: 'Know where your crop', heroAccent: 'earns more.',
+        tickerPrices: 'Price intelligence', tickerSignals: 'Supply–demand signals',
+        tickerRevenue: 'Net-revenue optimization', tickerRisk: 'Risk-aware planning',
+        heroDescription: 'Forecast prices, spot supply shocks, compare net revenue, and find the best mandi before your harvest leaves the field.',
+        heroCta: 'Explore market forecast',
+        datasetLoading: 'Dataset: Loading...', resetDemo: 'Reset 180d Demo', sampleCsv: 'Sample CSV',
+        uploadData: '+ Upload data', forecast7: '7 Days Ahead', forecast14: '14 Days Ahead',
+        modelAuto: 'Auto-Select Best (RMSE)', modelRidge: 'Ridge ML (Lag+Weather)',
+        modelHolt: 'Holt-Winters ETS', modelMoving: '7-Day Moving Avg', modelNaive: 'Naive Baseline',
+        arrivalShock: 'Crop Arrival Shock', demandShift: 'Regional Demand Shift',
+        rainAnomaly: 'Weather / Rainfall Anomaly', arrivalGlut: '+30% Arrival Glut',
+        demandSurge: '+20% Demand Surge', rainDisruption: 'Heavy Rain Disruption',
+        skillHelp: 'RMSE improvement on held-out dates', alertHelp: 'Scanning regional mandis...',
+        allBalanced: 'All selected mandis balanced', explainability: 'Forecast uncertainty',
+        mismatchHelp: 'Adjust demand, storage capacity, or transport cost to test local constraints.',
+        backtestModel: 'Model', backtestMae: 'MAE', backtestRmse: 'RMSE', backtestMape: 'MAPE',
+        backtestSkill: 'vs Naive', bestModel: 'Recommended', statusBalanced: 'BALANCED',
+        surplusBadge: 'Bonus Optimizer', forecastStart: 'FORECAST START →',
+        observed: 'Observed', baselineForecast: 'Baseline Forecast', whatIf: 'What-If Simulated',
+        loadingOverview: 'Choose a state, district and crop to generate a forecast-based selling overview.',
+        languageEnglish: 'English',
+        projectedArrival: 'Proj. Arrival', effectiveDemand: 'Eff. Demand', sdRatio: 'S/D Ratio',
+        storageUse: 'Projected Storage Utilization', wastageRisk: 'Wastage Risk',
+        dailyDemand: 'Demand/d', storageCapacity: 'Storage Cap', transportPerQtl: 'Transport ₹/qtl',
+        backtestWindow: 'Held-out validation window', selectedModel: 'Selected',
+        estimatedNet: 'estimated net realization', aheadOf: 'ahead of', afterEstimates: 'after estimated transport and spoilage.',
+        redirect: 'Redirect', netArbitrage: 'Net Arbitrage Gain', interFreight: 'inter-mandi freight',
+        marketSuffix: 'Mandi', unitQuintal: 'qtl', unitQuintalDay: 'qtl/day',
+        statusExcess: 'EXCESS SUPPLY (Crash & Wastage Risk)',
+        statusShortage: 'ACUTE SHORTAGE (Price Spike Risk)', statusSurplus: 'MODERATE SURPLUS',
+        backtestModelNaive: 'Naive Baseline', backtestModelMoving: '7-Day Moving Avg',
+        backtestModelHolt: 'Holt-Winters ETS', backtestModelRidge: 'Ridge ML (Lags+Weather)',
+        uncertaintyNote: 'Models are backtested against a naive baseline. The 90% prediction interval widens with forecast horizon; actual prices may differ.',
+        loadedOfficial: 'Official mandi prices loaded',
+        transportDisclaimer: 'Transport uses an editable estimate; confirm actual freight before selling.',
+        overviewTransport: 'transport cost',
+        apiKeyRequired: 'To load official prices, set your data.gov.in key in the MANDIPULSE_DATA_GOV_API_KEY environment variable and restart the app.',
+        auditTitle: 'Data Ingestion, Unit Standardization & Cleaning Audit', simulatorTitle: 'Market & What-If Simulator',
+        resetShocks: 'Reset Shocks', stateLabel: 'State / UT', districtLabel: 'District', commodityLabel: 'Commodity',
+        horizonLabel: 'Forecast Horizon', modelLabel: 'Forecasting Model', batchLabel: 'Farmer Batch (Quintals)',
+        stressTests: 'One-Click Stress Tests', aiLabel: 'AI SELL PLAN', aiTitle: 'When and where to sell',
+        aiPrompt: 'Choose a state, district and crop to generate a forecast-based selling overview.',
+        bestMarket: 'Recommended Best Market', modelSkill: 'Model Skill vs. Naive Baseline', supplyAlerts: 'Supply-Demand Alerts',
+        chartTitle: 'Observed Historical vs. Modeled Price Forecast (₹/Quintal)',
+        chartDescription: 'Solid = Observed Mandi History • Dashed = Forecast & Simulated What-If • Shaded = 90% Prediction Interval',
+        mismatchTitle: 'Regional Supply-Demand Mismatch & Storage Risk Monitor',
+        revenueTitle: 'Net-Revenue Market Comparison (After Transport & Spoilage)',
+        rankMandi: 'Rank / Mandi', projectedPrice: 'Proj. Price', grossRevenue: 'Gross Rev.', transport: 'Transport',
+        spoilage: 'Spoilage', netRevenue: 'Net Revenue', backtestTitle: 'Held-Out Backtest vs. Naive Baseline',
+        redistributionTitle: 'Surplus-to-Deficit Redistribution Planner',
+        allStates: 'All states / UTs', allDistricts: 'All districts', selectState: 'Select state / UT', selectCommodity: 'Select crop',
+        volumeUnavailable: 'Arrival-volume data is not available in this price feed. Supply and storage alerts are disabled.',
+        priceOnlyCaveat: 'Price-only forecast. Transport is a flat estimate, not a live freight quote. Verify today’s local mandi price before selling.',
+        sourcePrefix: 'Dataset:', windowPrefix: 'Window:', rawRows: 'Raw Rows', cleanedRows: 'Cleaned Rows',
+        datesImputed: 'Dates Imputed', pricesImputed: 'Prices Imputed', arrivalsImputed: 'Arrivals Imputed',
+        unitsNormalized: 'Units Normalized', outliersCapped: 'Outliers Capped', noAnalysis: 'Select a state, district and crop.',
+        noTransfers: 'No profitable cross-mandi transfers were found with the current data. Check prices and actual transport costs.',
+        statusVolumeUnavailable: 'ARRIVAL VOLUME DATA UNAVAILABLE',
+        stateDistrictError: 'No price history found for this crop and location. Try another district or refresh the official feed.',
+      },
+      kn: {
+        officialRefresh: 'ಅಧಿಕೃತ ಬೆಲೆಗಳನ್ನು ನವೀಕರಿಸಿ', decisionEngine: 'ನಿರ್ಧಾರ ವ್ಯವಸ್ಥೆ', decisionFlow: 'ಮುನ್ಸೂಚನೆ → ಹೋಲಿಕೆ → ನಿರ್ಧಾರ',
+        tagline: 'ಮಾರುಕಟ್ಟೆ ದತ್ತಾಂಶದಿಂದ ಉತ್ತಮ ಕೊಯ್ಲು ನಿರ್ಧಾರಗಳನ್ನು ತೆಗೆದುಕೊಳ್ಳಿ.',
+        heroEyebrow: 'ನೇರ ಮಾರುಕಟ್ಟೆ ಮಾಹಿತಿ', heroLead: 'ನಿಮ್ಮ ಬೆಳೆಗೆ ಹೆಚ್ಚು ಲಾಭ',
+        heroAccent: 'ಎಲ್ಲಿ ಸಿಗುತ್ತದೆ ತಿಳಿಯಿರಿ.',
+        tickerPrices: 'ಬೆಲೆ ಮಾಹಿತಿ', tickerSignals: 'ಪೂರೈಕೆ–ಬೇಡಿಕೆ ಸೂಚನೆ',
+        tickerRevenue: 'ನಿವ್ವಳ ಆದಾಯ ಲೆಕ್ಕ', tickerRisk: 'ಅಪಾಯ ಆಧಾರಿತ ಯೋಜನೆ',
+        heroDescription: 'ಬೆಲೆ ಮುನ್ಸೂಚನೆ, ಪೂರೈಕೆ ಬದಲಾವಣೆ, ನಿವ್ವಳ ಆದಾಯ ಹೋಲಿಕೆ—ಕೊಯ್ಲಿಗೂ ಮುನ್ನ ಉತ್ತಮ ಮಾರುಕಟ್ಟೆ ಆಯ್ಕೆಮಾಡಿ.',
+        heroCta: 'ಮಾರುಕಟ್ಟೆ ಮುನ್ಸೂಚನೆ ನೋಡಿ',
+        datasetLoading: 'ದತ್ತಾಂಶ: ಲೋಡ್ ಆಗುತ್ತಿದೆ...', resetDemo: '180 ದಿನಗಳ ಡೆಮೊ ಮರುಹೊಂದಿಸಿ',
+        sampleCsv: 'ಮಾದರಿ CSV', uploadData: '+ ದತ್ತಾಂಶ ಅಪ್‌ಲೋಡ್',
+        forecast7: 'ಮುಂದಿನ 7 ದಿನಗಳು', forecast14: 'ಮುಂದಿನ 14 ದಿನಗಳು',
+        modelAuto: 'ಉತ್ತಮ ಮಾದರಿ ಆಯ್ಕೆ (RMSE)', modelRidge: 'ರಿಡ್ಜ್ ML (ಹಿಂದಿನ ಬೆಲೆ + ಹವಾಮಾನ)',
+        modelHolt: 'ಹೋಲ್ಟ್-ವಿಂಟರ್ಸ್ ETS', modelMoving: '7 ದಿನಗಳ ಸರಾಸರಿ', modelNaive: 'ಮೂಲ ಮಾದರಿ',
+        arrivalShock: 'ಬೆಳೆ ಆಗಮನದ ಬದಲಾವಣೆ', demandShift: 'ಪ್ರಾದೇಶಿಕ ಬೇಡಿಕೆ ಬದಲಾವಣೆ',
+        rainAnomaly: 'ಹವಾಮಾನ / ಮಳೆ ವ್ಯತ್ಯಾಸ', arrivalGlut: '+30% ಹೆಚ್ಚುವರಿ ಆಗಮನ',
+        demandSurge: '+20% ಬೇಡಿಕೆ ಏರಿಕೆ', rainDisruption: 'ಭಾರಿ ಮಳೆ ಅಡಚಣೆ',
+        skillHelp: 'ಪರೀಕ್ಷಾ ದಿನಗಳಲ್ಲಿನ RMSE ಸುಧಾರಣೆ', alertHelp: 'ಪ್ರಾದೇಶಿಕ ಮಾರುಕಟ್ಟೆಗಳನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...',
+        allBalanced: 'ಆಯ್ಕೆ ಮಾಡಿದ ಮಾರುಕಟ್ಟೆಗಳು ಸಮತೋಲನದಲ್ಲಿವೆ', explainability: 'ಮುನ್ಸೂಚನೆ ಅನಿಶ್ಚಿತತೆ',
+        mismatchHelp: 'ಸ್ಥಳೀಯ ಅಗತ್ಯಗಳಿಗಾಗಿ ಬೇಡಿಕೆ, ಸಂಗ್ರಹ ಸಾಮರ್ಥ್ಯ ಅಥವಾ ಸಾಗಣೆ ವೆಚ್ಚ ಬದಲಾಯಿಸಿ.',
+        backtestModel: 'ಮಾದರಿ', backtestMae: 'MAE', backtestRmse: 'RMSE', backtestMape: 'MAPE',
+        backtestSkill: 'ಮೂಲ ಮಾದರಿಗಿಂತ', bestModel: 'ಶಿಫಾರಸು', statusBalanced: 'ಸಮತೋಲನ',
+        surplusBadge: 'ಹೆಚ್ಚುವರಿ ಆಯ್ಕೆ', forecastStart: 'ಮುನ್ಸೂಚನೆ ಆರಂಭ →',
+        observed: 'ಗಮನಿಸಿದ ಬೆಲೆ', baselineForecast: 'ಮೂಲ ಮುನ್ಸೂಚನೆ', whatIf: 'ಪರ್ಯಾಯ ಸನ್ನಿವೇಶ',
+        loadingOverview: 'ಮಾರಾಟದ ಮುನ್ಸೂಚನೆ ಪಡೆಯಲು ರಾಜ್ಯ, ಜಿಲ್ಲೆ ಮತ್ತು ಬೆಳೆ ಆಯ್ಕೆಮಾಡಿ.',
+        languageEnglish: 'ಇಂಗ್ಲಿಷ್',
+        projectedArrival: 'ಅಂದಾಜು ಆಗಮನ', effectiveDemand: 'ಪರಿಣಾಮಕಾರಿ ಬೇಡಿಕೆ', sdRatio: 'ಪೂರೈಕೆ/ಬೇಡಿಕೆ',
+        storageUse: 'ಅಂದಾಜು ಸಂಗ್ರಹ ಬಳಕೆ', wastageRisk: 'ಹಾಳಾಗುವ ಅಪಾಯ',
+        dailyDemand: 'ದೈನಂದಿನ ಬೇಡಿಕೆ', storageCapacity: 'ಸಂಗ್ರಹ ಸಾಮರ್ಥ್ಯ', transportPerQtl: 'ಸಾರಿಗೆ ₹/ಕ್ವಿಂಟಲ್',
+        backtestWindow: 'ಪರೀಕ್ಷಾ ಅವಧಿ', selectedModel: 'ಆಯ್ಕೆ',
+        estimatedNet: 'ಅಂದಾಜು ನಿವ್ವಳ ಆದಾಯ', aheadOf: 'ಗಿಂತ ಹೆಚ್ಚು', afterEstimates: 'ಅಂದಾಜು ಸಾರಿಗೆ ಮತ್ತು ನಷ್ಟದ ನಂತರ.',
+        redirect: 'ವರ್ಗಾಯಿಸಿ', netArbitrage: 'ನಿವ್ವಳ ವರ್ಗಾವಣೆ ಲಾಭ', interFreight: 'ಮಾರುಕಟ್ಟೆ ನಡುವಿನ ಸಾಗಣೆ',
+        marketSuffix: 'ಮಾರುಕಟ್ಟೆ', unitQuintal: 'ಕ್ವಿಂಟಲ್', unitQuintalDay: 'ಕ್ವಿಂಟಲ್/ದಿನ',
+        statusExcess: 'ಅತಿಯಾದ ಪೂರೈಕೆ (ಬೆಲೆ ಕುಸಿತ / ನಷ್ಟದ ಅಪಾಯ)',
+        statusShortage: 'ತೀವ್ರ ಕೊರತೆ (ಬೆಲೆ ಏರಿಕೆಯ ಅಪಾಯ)', statusSurplus: 'ಮಧ್ಯಮ ಹೆಚ್ಚುವರಿ ಪೂರೈಕೆ',
+        backtestModelNaive: 'ಮೂಲ ಮಾದರಿ', backtestModelMoving: '7 ದಿನಗಳ ಸರಾಸರಿ',
+        backtestModelHolt: 'ಹೋಲ್ಟ್-ವಿಂಟರ್ಸ್ ETS', backtestModelRidge: 'ರಿಡ್ಜ್ ML (ಹಿಂದಿನ ಬೆಲೆ + ಹವಾಮಾನ)',
+        uncertaintyNote: 'ಮಾದರಿಗಳನ್ನು ಮೂಲ ಮಾದರಿಯೊಂದಿಗೆ ಪರೀಕ್ಷಿಸಲಾಗಿದೆ. 90% ಮುನ್ಸೂಚನೆ ವ್ಯಾಪ್ತಿ ಅವಧಿಯೊಂದಿಗೆ ವಿಸ್ತರಿಸುತ್ತದೆ; ನೈಜ ಬೆಲೆ ಬದಲಾಗಬಹುದು.',
+        loadedOfficial: 'ಅಧಿಕೃತ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗಿದೆ',
+        transportDisclaimer: 'ಸಾರಿಗೆ ವೆಚ್ಚವು ಬದಲಾಯಿಸಬಹುದಾದ ಅಂದಾಜು; ಮಾರಾಟಕ್ಕೂ ಮೊದಲು ನೈಜ ಸಾಗಣೆ ದರ ಪರಿಶೀಲಿಸಿ.',
+        overviewTransport: 'ಸಾರಿಗೆ ವೆಚ್ಚ',
+        apiKeyRequired: 'ಅಧಿಕೃತ ಬೆಲೆಗಳಿಗಾಗಿ MANDIPULSE_DATA_GOV_API_KEY ಪರಿಸರ ಚರದಲ್ಲಿ data.gov.in ಕೀಲಿಯನ್ನು ಹೊಂದಿಸಿ ಮತ್ತು ಅಪ್ಲಿಕೇಶನ್ ಮರುಪ್ರಾರಂಭಿಸಿ.',
+        auditTitle: 'ದತ್ತಾಂಶ ಸ್ವೀಕಾರ, ಘಟಕ ಪ್ರಮಾಣೀಕರಣ ಮತ್ತು ಶುದ್ಧೀಕರಣ ಪರಿಶೀಲನೆ',
+        simulatorTitle: 'ಮಾರುಕಟ್ಟೆ ಮತ್ತು ಸನ್ನಿವೇಶ ಪರೀಕ್ಷೆ', resetShocks: 'ಬದಲಾವಣೆಗಳನ್ನು ಮರುಹೊಂದಿಸಿ',
+        stateLabel: 'ರಾಜ್ಯ / ಕೇಂದ್ರಾಡಳಿತ ಪ್ರದೇಶ', districtLabel: 'ಜಿಲ್ಲೆ', commodityLabel: 'ಬೆಳೆ',
+        horizonLabel: 'ಮುನ್ಸೂಚನೆ ಅವಧಿ', modelLabel: 'ಮುನ್ಸೂಚನೆ ಮಾದರಿ', batchLabel: 'ರೈತರ ಪ್ರಮಾಣ (ಕ್ವಿಂಟಲ್)',
+        stressTests: 'ತ್ವರಿತ ಒತ್ತಡ ಪರೀಕ್ಷೆಗಳು', aiLabel: 'AI ಮಾರಾಟ ಯೋಜನೆ', aiTitle: 'ಯಾವಾಗ ಮತ್ತು ಎಲ್ಲಿ ಮಾರಾಟ ಮಾಡಬೇಕು',
+        aiPrompt: 'ಮಾರಾಟದ ಮುನ್ಸೂಚನೆ ಪಡೆಯಲು ರಾಜ್ಯ, ಜಿಲ್ಲೆ ಮತ್ತು ಬೆಳೆ ಆಯ್ಕೆಮಾಡಿ.',
+        bestMarket: 'ಶಿಫಾರಸು ಮಾಡಿದ ಉತ್ತಮ ಮಾರುಕಟ್ಟೆ', modelSkill: 'ಮಾದರಿಯ ನಿಖರತೆ ಮತ್ತು ಮೂಲ ಮಾದರಿ ಹೋಲಿಕೆ',
+        supplyAlerts: 'ಪೂರೈಕೆ–ಬೇಡಿಕೆ ಎಚ್ಚರಿಕೆಗಳು',
+        chartTitle: 'ಐತಿಹಾಸಿಕ ಬೆಲೆ ಮತ್ತು ಮಾದರಿ ಮುನ್ಸೂಚನೆ (₹/ಕ್ವಿಂಟಲ್)',
+        chartDescription: 'ಗಟ್ಟಿ ರೇಖೆ = ಹಿಂದಿನ ಬೆಲೆ • ಚುಕ್ಕೆ ರೇಖೆ = ಮುನ್ಸೂಚನೆ • ನೆರಳು = 90% ಅಂದಾಜು ವ್ಯಾಪ್ತಿ',
+        mismatchTitle: 'ಪ್ರಾದೇಶಿಕ ಪೂರೈಕೆ–ಬೇಡಿಕೆ ಮತ್ತು ಸಂಗ್ರಹ ಅಪಾಯ',
+        revenueTitle: 'ಸಾರಿಗೆ ಮತ್ತು ನಷ್ಟದ ನಂತರದ ನಿವ್ವಳ ಆದಾಯ ಹೋಲಿಕೆ',
+        rankMandi: 'ಸ್ಥಾನ / ಮಾರುಕಟ್ಟೆ', projectedPrice: 'ಅಂದಾಜು ಬೆಲೆ', grossRevenue: 'ಒಟ್ಟು ಆದಾಯ',
+        transport: 'ಸಾರಿಗೆ', spoilage: 'ನಷ್ಟ', netRevenue: 'ನಿವ್ವಳ ಆದಾಯ',
+        backtestTitle: 'ಹಿಂದಿನ ದತ್ತಾಂಶದ ಮಾದರಿ ಪರೀಕ್ಷೆ', redistributionTitle: 'ಹೆಚ್ಚುವರಿ ಬೆಳೆ ಮರುಹಂಚಿಕೆ ಯೋಜನೆ',
+        allStates: 'ಎಲ್ಲ ರಾಜ್ಯಗಳು / ಕೇಂದ್ರಾಡಳಿತ ಪ್ರದೇಶಗಳು', allDistricts: 'ಎಲ್ಲ ಜಿಲ್ಲೆಗಳು', selectState: 'ರಾಜ್ಯ / ಕೇಂದ್ರಾಡಳಿತ ಪ್ರದೇಶ ಆಯ್ಕೆಮಾಡಿ', selectCommodity: 'ಬೆಳೆ ಆಯ್ಕೆಮಾಡಿ',
+        volumeUnavailable: 'ಈ ಬೆಲೆ ದತ್ತಾಂಶದಲ್ಲಿ ಆಗಮನದ ಪ್ರಮಾಣವಿಲ್ಲ. ಪೂರೈಕೆ ಮತ್ತು ಸಂಗ್ರಹ ಎಚ್ಚರಿಕೆಗಳನ್ನು ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ.',
+        priceOnlyCaveat: 'ಬೆಲೆ ಆಧಾರಿತ ಮುನ್ಸೂಚನೆ. ಸಾರಿಗೆ ವೆಚ್ಚವು ಅಂದಾಜು ಮಾತ್ರ; ನೈಜ ಸಾಗಣೆ ದರ ಅಲ್ಲ. ಮಾರಾಟಕ್ಕೂ ಮೊದಲು ಇಂದಿನ ಸ್ಥಳೀಯ ಮಾರುಕಟ್ಟೆ ಬೆಲೆ ಪರಿಶೀಲಿಸಿ.',
+        sourcePrefix: 'ದತ್ತಾಂಶ:', windowPrefix: 'ಅವಧಿ:', rawRows: 'ಮೂಲ ಸಾಲುಗಳು', cleanedRows: 'ಶುದ್ಧ ಸಾಲುಗಳು',
+        datesImputed: 'ತುಂಬಿದ ದಿನಾಂಕಗಳು', pricesImputed: 'ತುಂಬಿದ ಬೆಲೆಗಳು', arrivalsImputed: 'ತುಂಬಿದ ಆಗಮನಗಳು',
+        unitsNormalized: 'ಪ್ರಮಾಣಿತ ಘಟಕಗಳು', outliersCapped: 'ಮಿತಿಗೊಳಿಸಿದ ಅಸಾಮಾನ್ಯ ಬೆಲೆಗಳು',
+        noAnalysis: 'ರಾಜ್ಯ, ಜಿಲ್ಲೆ ಮತ್ತು ಬೆಳೆ ಆಯ್ಕೆಮಾಡಿ.',
+        noTransfers: 'ಪ್ರಸ್ತುತ ದತ್ತಾಂಶದಲ್ಲಿ ಲಾಭದಾಯಕ ಮಾರುಕಟ್ಟೆ ವರ್ಗಾವಣೆ ಕಂಡುಬಂದಿಲ್ಲ. ಬೆಲೆ ಮತ್ತು ನೈಜ ಸಾರಿಗೆ ವೆಚ್ಚ ಪರಿಶೀಲಿಸಿ.',
+        statusBalanced: 'ಸಮತೋಲನ', statusVolumeUnavailable: 'ಆಗಮನದ ಪ್ರಮಾಣ ಲಭ್ಯವಿಲ್ಲ',
+        stateDistrictError: 'ಈ ಬೆಳೆ ಮತ್ತು ಸ್ಥಳಕ್ಕೆ ಸಾಕಷ್ಟು ಬೆಲೆ ಇತಿಹಾಸವಿಲ್ಲ. ಬೇರೆ ಜಿಲ್ಲೆ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಅಧಿಕೃತ ದತ್ತಾಂಶವನ್ನು ನವೀಕರಿಸಿ.',
+      },
+      hi: {
+        officialRefresh: 'सरकारी भाव अपडेट करें', decisionEngine: 'निर्णय प्रणाली', decisionFlow: 'पूर्वानुमान → तुलना → निर्णय',
+        tagline: 'मंडी डेटा से बेहतर फसल बिक्री के निर्णय लें।',
+        heroEyebrow: 'लाइव मंडी जानकारी', heroLead: 'जानें आपकी फसल का बेहतर दाम',
+        heroAccent: 'कहाँ मिलेगा।',
+        tickerPrices: 'भाव जानकारी', tickerSignals: 'आपूर्ति–मांग संकेत',
+        tickerRevenue: 'शुद्ध आय का आकलन', tickerRisk: 'जोखिम के अनुसार योजना',
+        heroDescription: 'भाव का पूर्वानुमान देखें, आपूर्ति में बदलाव पहचानें, शुद्ध आय की तुलना करें और कटाई से पहले मंडी चुनें।',
+        heroCta: 'मंडी का पूर्वानुमान देखें',
+        datasetLoading: 'डेटा: लोड हो रहा है...', resetDemo: '180 दिन का डेमो रीसेट',
+        sampleCsv: 'नमूना CSV', uploadData: '+ डेटा अपलोड',
+        forecast7: 'अगले 7 दिन', forecast14: 'अगले 14 दिन',
+        modelAuto: 'बेहतर मॉडल चुनें (RMSE)', modelRidge: 'रिज ML (पिछला भाव + मौसम)',
+        modelHolt: 'होल्ट-विंटर्स ETS', modelMoving: '7-दिन का औसत', modelNaive: 'मूल मॉडल',
+        arrivalShock: 'फसल आवक में बदलाव', demandShift: 'क्षेत्रीय मांग में बदलाव',
+        rainAnomaly: 'मौसम / बारिश में बदलाव', arrivalGlut: '+30% अधिक आवक',
+        demandSurge: '+20% मांग में उछाल', rainDisruption: 'भारी बारिश का असर',
+        skillHelp: 'परीक्षण तारीखों पर RMSE सुधार', alertHelp: 'क्षेत्रीय मंडियों की जाँच हो रही है...',
+        allBalanced: 'चुनी गई मंडियाँ संतुलित हैं', explainability: 'पूर्वानुमान की अनिश्चितता',
+        mismatchHelp: 'स्थानीय ज़रूरतों के अनुसार मांग, भंडारण क्षमता या परिवहन लागत बदलें।',
+        backtestModel: 'मॉडल', backtestMae: 'MAE', backtestRmse: 'RMSE', backtestMape: 'MAPE',
+        backtestSkill: 'मूल मॉडल से', bestModel: 'सिफ़ारिश', statusBalanced: 'संतुलित',
+        surplusBadge: 'अतिरिक्त योजना', forecastStart: 'पूर्वानुमान शुरू →',
+        observed: 'दर्ज भाव', baselineForecast: 'मूल पूर्वानुमान', whatIf: 'वैकल्पिक परिदृश्य',
+        loadingOverview: 'बिक्री का पूर्वानुमान पाने के लिए राज्य, ज़िला और फसल चुनें।',
+        languageEnglish: 'अंग्रेज़ी',
+        projectedArrival: 'अनुमानित आवक', effectiveDemand: 'प्रभावी मांग', sdRatio: 'आपूर्ति/मांग',
+        storageUse: 'अनुमानित भंडारण उपयोग', wastageRisk: 'खराबे का जोखिम',
+        dailyDemand: 'दैनिक मांग', storageCapacity: 'भंडारण क्षमता', transportPerQtl: 'परिवहन ₹/क्विंटल',
+        backtestWindow: 'परीक्षण अवधि', selectedModel: 'चयनित',
+        estimatedNet: 'अनुमानित शुद्ध आय', aheadOf: 'से अधिक', afterEstimates: 'अनुमानित परिवहन और खराबे के बाद।',
+        redirect: 'भेजें', netArbitrage: 'शुद्ध हस्तांतरण लाभ', interFreight: 'मंडियों के बीच ढुलाई',
+        marketSuffix: 'मंडी', unitQuintal: 'क्विंटल', unitQuintalDay: 'क्विंटल/दिन',
+        statusExcess: 'अधिक आपूर्ति (भाव गिरने / खराबे का जोखिम)',
+        statusShortage: 'गंभीर कमी (भाव बढ़ने का जोखिम)', statusSurplus: 'मध्यम अतिरिक्त आपूर्ति',
+        backtestModelNaive: 'मूल मॉडल', backtestModelMoving: '7-दिन का औसत',
+        backtestModelHolt: 'होल्ट-विंटर्स ETS', backtestModelRidge: 'रिज ML (पिछला भाव + मौसम)',
+        uncertaintyNote: 'मॉडल की जाँच मूल मॉडल से की गई है। 90% पूर्वानुमान सीमा अवधि के साथ बढ़ती है; वास्तविक भाव अलग हो सकते हैं।',
+        loadedOfficial: 'सरकारी मंडी भाव लोड हो गए',
+        transportDisclaimer: 'परिवहन लागत अनुमान है; बेचने से पहले वास्तविक भाड़ा जाँचें।',
+        overviewTransport: 'परिवहन लागत',
+        apiKeyRequired: 'सरकारी भाव पाने के लिए MANDIPULSE_DATA_GOV_API_KEY environment variable में data.gov.in की कुंजी सेट करके ऐप फिर शुरू करें।',
+        auditTitle: 'डेटा प्राप्ति, इकाई मानकीकरण और सफाई जाँच',
+        simulatorTitle: 'मंडी और परिदृश्य सिम्युलेटर', resetShocks: 'बदलाव रीसेट करें',
+        stateLabel: 'राज्य / केंद्रशासित प्रदेश', districtLabel: 'ज़िला', commodityLabel: 'फसल',
+        horizonLabel: 'पूर्वानुमान अवधि', modelLabel: 'पूर्वानुमान मॉडल', batchLabel: 'किसान की मात्रा (क्विंटल)',
+        stressTests: 'एक-क्लिक तनाव परीक्षण', aiLabel: 'AI बिक्री योजना', aiTitle: 'कब और कहाँ बेचें',
+        aiPrompt: 'बिक्री का पूर्वानुमान पाने के लिए राज्य, ज़िला और फसल चुनें।',
+        bestMarket: 'बेहतर मंडी की सिफ़ारिश', modelSkill: 'मूल मॉडल की तुलना में मॉडल प्रदर्शन',
+        supplyAlerts: 'आपूर्ति–मांग चेतावनियाँ',
+        chartTitle: 'ऐतिहासिक भाव और मॉडल पूर्वानुमान (₹/क्विंटल)',
+        chartDescription: 'ठोस रेखा = दर्ज भाव • टूटी रेखा = पूर्वानुमान • छाया = 90% अनुमान सीमा',
+        mismatchTitle: 'क्षेत्रीय आपूर्ति–मांग और भंडारण जोखिम',
+        revenueTitle: 'परिवहन और खराबे के बाद शुद्ध आय की तुलना',
+        rankMandi: 'रैंक / मंडी', projectedPrice: 'अनुमानित भाव', grossRevenue: 'कुल आय',
+        transport: 'परिवहन', spoilage: 'खराबा', netRevenue: 'शुद्ध आय',
+        backtestTitle: 'ऐतिहासिक डेटा पर मॉडल परीक्षण', redistributionTitle: 'अधिशेष फसल पुनर्वितरण योजना',
+        allStates: 'सभी राज्य / केंद्रशासित प्रदेश', allDistricts: 'सभी ज़िले', selectState: 'राज्य / केंद्रशासित प्रदेश चुनें', selectCommodity: 'फसल चुनें',
+        volumeUnavailable: 'इस भाव डेटा में आवक की मात्रा उपलब्ध नहीं है। आपूर्ति और भंडारण चेतावनियाँ बंद हैं।',
+        priceOnlyCaveat: 'केवल भाव-आधारित पूर्वानुमान। परिवहन लागत अनुमान है, वास्तविक भाड़ा नहीं। बेचने से पहले आज का स्थानीय मंडी भाव जाँचें।',
+        sourcePrefix: 'डेटा:', windowPrefix: 'अवधि:', rawRows: 'कच्ची पंक्तियाँ', cleanedRows: 'साफ़ पंक्तियाँ',
+        datesImputed: 'भरी गई तारीखें', pricesImputed: 'भरे गए भाव', arrivalsImputed: 'भरी गई आवक',
+        unitsNormalized: 'मानकीकृत इकाइयाँ', outliersCapped: 'सीमित असामान्य भाव',
+        noAnalysis: 'राज्य, ज़िला और फसल चुनें।',
+        noTransfers: 'मौजूदा डेटा में लाभकारी मंडी हस्तांतरण नहीं मिला। भाव और वास्तविक परिवहन लागत जाँचें।',
+        statusBalanced: 'संतुलित', statusVolumeUnavailable: 'आवक की मात्रा उपलब्ध नहीं',
+        stateDistrictError: 'इस फसल और स्थान के लिए पर्याप्त भाव इतिहास नहीं है। दूसरा ज़िला चुनें या सरकारी डेटा अपडेट करें।',
+      },
+    };
+
+    let CURRENT_LANGUAGE = 'en';
+    const LANGUAGE_LOCALES = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' };
+    const LOCAL_CROP_NAMES = {
+      Onion: { kn: 'ಈರುಳ್ಳಿ', hi: 'प्याज़' },
+      Tomato: { kn: 'ಟೊಮೇಟೊ', hi: 'टमाटर' },
+      Potato: { kn: 'ಆಲೂಗಡ್ಡೆ', hi: 'आलू' },
+      Brinjal: { kn: 'ಬದನೆಕಾಯಿ', hi: 'बैंगन' },
+      Eggplant: { kn: 'ಬದನೆಕಾಯಿ', hi: 'बैंगन' },
+      Cabbage: { kn: 'ಎಲೆಕೋಸು', hi: 'पत्ता गोभी' },
+      Cauliflower: { kn: 'ಹೂಕೋಸು', hi: 'फूलगोभी' },
+      Carrot: { kn: 'ಕ್ಯಾರೆಟ್', hi: 'गाजर' },
+      Beans: { kn: 'ಬೀನ್ಸ್', hi: 'सेम' },
+      Chilli: { kn: 'ಮೆಣಸಿನಕಾಯಿ', hi: 'मिर्च' },
+      Garlic: { kn: 'ಬೆಳ್ಳುಳ್ಳಿ', hi: 'लहसुन' },
+      Ginger: { kn: 'ಶುಂಠಿ', hi: 'अदरक' },
+      Okra: { kn: 'ಬೆಂಡೆಕಾಯಿ', hi: 'भिंडी' },
+      Peas: { kn: 'ಬಟಾಣಿ', hi: 'मटर' },
+      Pumpkin: { kn: 'ಕುಂಬಳಕಾಯಿ', hi: 'कद्दू' },
+      Wheat: { kn: 'ಗೋಧಿ', hi: 'गेहूँ' },
+      Rice: { kn: 'ಅಕ್ಕಿ', hi: 'चावल' },
+      Paddy: { kn: 'ಭತ್ತ', hi: 'धान' },
+      Maize: { kn: 'ಮೆಕ್ಕೆಜೋಳ', hi: 'मक्का' },
+      Jowar: { kn: 'ಜೋಳ', hi: 'ज्वार' },
+      Bajra: { kn: 'ಸಜ್ಜೆ', hi: 'बाजरा' },
+      Ragi: { kn: 'ರಾಗಿ', hi: 'रागी' },
+      Barley: { kn: 'ಬಾರ್ಲಿ', hi: 'जौ' },
+      Gram: { kn: 'ಕಡಲೆ', hi: 'चना' },
+      Chickpea: { kn: 'ಕಡಲೆ', hi: 'चना' },
+      Lentil: { kn: 'ಮಸೂರ ಬೇಳೆ', hi: 'मसूर दाल' },
+      Soybean: { kn: 'ಸೋಯಾಬೀನ್', hi: 'सोयाबीन' },
+      Groundnut: { kn: 'ಕಡಲೆಕಾಯಿ', hi: 'मूंगफली' },
+      Mustard: { kn: 'ಸಾಸಿವೆ', hi: 'सरसों' },
+    };
+
+    function translate(key) {
+      return (TRANSLATIONS[CURRENT_LANGUAGE] && TRANSLATIONS[CURRENT_LANGUAGE][key])
+        || TRANSLATIONS.en[key]
+        || key;
+    }
+
+    function cropLabel(crop) {
+      return (LOCAL_CROP_NAMES[crop] && LOCAL_CROP_NAMES[crop][CURRENT_LANGUAGE]) || crop;
+    }
+
+    function localizedStatus(status) {
+      if (status === 'BALANCED') return translate('statusBalanced');
+      if (status === 'ARRIVAL VOLUME DATA UNAVAILABLE') return translate('statusVolumeUnavailable');
+      if (status === 'EXCESS SUPPLY (Crash & Wastage Risk)') return translate('statusExcess');
+      if (status === 'ACUTE SHORTAGE (Price Spike Risk)') return translate('statusShortage');
+      if (status === 'MODERATE SURPLUS') return translate('statusSurplus');
+      return status;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char]);
+    }
+
+    function translateStaticText() {
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.textContent = translate(el.dataset.i18n);
+      });
+    }
+
+    function setLanguage(language) {
+      CURRENT_LANGUAGE = TRANSLATIONS[language] ? language : 'en';
+      document.documentElement.lang = CURRENT_LANGUAGE;
+      document.title = `MandiPulse AI — ${translate('aiTitle')}`;
+      translateStaticText();
+      if (META.commodities.length) renderCommodityOptions();
+      if ((META.states || []).length) {
+        const stateSelect = document.getElementById('stateSelect');
+        if (stateSelect.options.length && stateSelect.options[0].value === '') {
+          stateSelect.options[0].textContent = translate('allStates');
+        }
+        updateDistrictOptions(true);
+      }
+      if (META.source_name && META.cleaning_report) {
+        renderCleaningReport(META.source_name, META.cleaning_report);
+      }
+      if (LAST_ANALYSIS) renderDashboard(LAST_ANALYSIS);
+      if (!LAST_ANALYSIS) document.getElementById('aiSellOverview').textContent = translate('loadingOverview');
+    }
+
+    let META = { commodities: [], markets: [], states: [], districts_by_state: {}, default_market_configs: {} };
+    let MARKET_CONFIGS = {};
+    let LAST_ANALYSIS = null;
+    let ACTIVE_CHART_MARKET = null;
+    let priceChartInstance = null;
+    let revenueChartInstance = null;
+
+    // Custom Chart.js vertical divider plugin marking Forecast Start
+    const forecastDividerPlugin = {
+      id: 'forecastDivider',
+      afterDraw(chart) {
+        const idx = chart.config._forecastStartIndex;
+        if (idx === undefined || idx === null) return;
+        const xAxis = chart.scales.x;
+        const yAxis = chart.scales.y;
+        const x = xAxis.getPixelForValue(idx);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#64748b';
+        ctx.moveTo(x, yAxis.top);
+        ctx.lineTo(x, yAxis.bottom);
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.fillText(translate('forecastStart'), x + 6, yAxis.top + 12);
+        ctx.restore();
+      }
+    };
+    Chart.register(forecastDividerPlugin);
+
+    function showBanner(msg, isError = false) {
+      const el = document.getElementById('alertBanner');
+      el.textContent = msg;
+      el.className = isError
+        ? 'p-3 rounded-lg border text-sm bg-rose-50 border-rose-200 text-rose-800'
+        : 'p-3 rounded-lg border text-sm bg-emerald-50 border-emerald-200 text-emerald-800';
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 5000);
+    }
+
+    function updateSliderLabels() {
+      const a = document.getElementById('arrivalShock').value;
+      const d = document.getElementById('demandShift').value;
+      const r = document.getElementById('rainAnomaly').value;
+      document.getElementById('arrivalShockVal').textContent = (a > 0 ? '+' : '') + a + '%';
+      document.getElementById('demandShiftVal').textContent = (d > 0 ? '+' : '') + d + '%';
+      document.getElementById('rainVal').textContent = (r > 0 ? '+' : '') + r + ' mm';
+    }
+
+    function applyPreset(arr, dem, rain) {
+      document.getElementById('arrivalShock').value = arr;
+      document.getElementById('demandShift').value = dem;
+      document.getElementById('rainAnomaly').value = rain;
+      updateSliderLabels();
+      runAnalysis();
+    }
+
+    function resetSimulators() {
+      applyPreset(0, 0, 0);
+    }
+
+    function renderCleaningReport(sourceName, r) {
+      document.getElementById('sourceBadge').textContent = `${translate('sourcePrefix')} ${sourceName}`;
+      document.getElementById('dateRangeLabel').textContent = `${translate('windowPrefix')} ${r.date_range}`;
+      const totalUnitsConverted = Object.values(r.units_converted).reduce((a, b) => a + b, 0);
+      const items = [
+        [translate('rawRows'), r.raw_rows],
+        [translate('cleanedRows'), r.cleaned_rows],
+        [translate('datesImputed'), r.missing_dates_filled],
+        [translate('pricesImputed'), r.missing_prices_imputed],
+        [translate('arrivalsImputed'), r.missing_arrivals_imputed],
+        [translate('unitsNormalized'), totalUnitsConverted],
+        [translate('outliersCapped'), r.outliers_winsorized],
+      ];
+      document.getElementById('cleaningStats').innerHTML = items.map(([k, v]) => `
+        <div class="bg-white border border-slate-200 rounded px-2.5 py-1.5">
+          <div class="text-[10px] text-slate-500 uppercase">${k}</div>
+          <div class="font-bold text-slate-800 text-sm">${v}</div>
+        </div>
+      `).join('');
+    }
+
+    function initFromDataset(data) {
+      META = data;
+      MARKET_CONFIGS = JSON.parse(JSON.stringify(data.default_market_configs));
+      renderCommodityOptions();
+      const isDemo = String(data.source_name || '').includes('Karnataka_AgriMandi');
+      const defaultSelection = isDemo ? null : data.default_selection;
+      const stateSelect = document.getElementById('stateSelect');
+      stateSelect.innerHTML = '';
+      stateSelect.add(new Option(translate('allStates'), ''));
+      (data.states || []).forEach(state => stateSelect.add(new Option(state, state)));
+      const preferredState = (defaultSelection && defaultSelection.state)
+        || ((data.states || []).includes('Karnataka') ? 'Karnataka' : ((data.states || [])[0] || ''));
+      stateSelect.value = preferredState;
+      updateDistrictOptions();
+      if (!isDemo) {
+        const districts = data.districts_by_state[preferredState] || [];
+        document.getElementById('districtSelect').value =
+          (defaultSelection && defaultSelection.district) || districts[0] || '';
+      }
+      if (defaultSelection && (data.commodities || []).includes(defaultSelection.commodity)) {
+        document.getElementById('commoditySelect').value = defaultSelection.commodity;
+      }
+      ACTIVE_CHART_MARKET = data.markets[0];
+      renderCleaningReport(data.source_name, data.cleaning_report);
+      runAnalysis();
+    }
+
+    function renderCommodityOptions() {
+      const sel = document.getElementById('commoditySelect');
+      const selectedCommodity = sel.value;
+      sel.innerHTML = '';
+      (META.commodities || []).forEach(c => sel.add(new Option(cropLabel(c), c)));
+      if ((META.commodities || []).includes(selectedCommodity)) sel.value = selectedCommodity;
+    }
+
+    function updateDistrictOptions(preserveSelection = false) {
+      const select = document.getElementById('districtSelect');
+      const previous = preserveSelection ? select.value : '';
+      const state = document.getElementById('stateSelect').value;
+      const districts = (META.districts_by_state && META.districts_by_state[state]) || [];
+      select.innerHTML = '';
+      select.add(new Option(translate('allDistricts'), ''));
+      districts.forEach(district => select.add(new Option(district, district)));
+      if (districts.includes(previous)) select.value = previous;
+    }
+
+    async function loadDemo() {
+      try {
+        const res = await fetch('/api/demo');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Demo data could not be loaded.');
+        initFromDataset(data);
+      } catch (e) {
+        showBanner(e.message || 'Failed to load demo dataset.', true);
+      }
+    }
+
+    async function refreshOfficialData() {
+      try {
+        const res = await fetch('/api/official-data');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Official mandi data could not be loaded.');
+        initFromDataset(data);
+        showBanner(`Loaded ${data.cleaning_report.cleaned_rows.toLocaleString()} official price records across ${data.markets.length} mandis.`);
+      } catch (e) {
+        const message = e.message || 'Official mandi data could not be loaded.';
+        showBanner(message.includes('MANDIPULSE_DATA_GOV_API_KEY') ? translate('apiKeyRequired') : message, true);
+      }
+    }
+
+    async function uploadCSV(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Upload failed');
+        initFromDataset(data);
+        showBanner(`Ingested "${file.name}" (${data.cleaning_report.cleaned_rows} daily records).`);
+      } catch (e) {
+        showBanner(e.message, true);
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function updateMarketConfig(mkt, field, val) {
+      MARKET_CONFIGS[mkt][field] = parseFloat(val) || 0;
+      runAnalysis();
+    }
+
+    async function runAnalysis() {
+      if (!META.commodities.length) return;
+      const payload = {
+        commodity: document.getElementById('commoditySelect').value,
+        state: document.getElementById('stateSelect').value || null,
+        district: document.getElementById('districtSelect').value || null,
+        horizon: parseInt(document.getElementById('horizonSelect').value),
+        model_choice: document.getElementById('modelSelect').value,
+        batch_qty_qtl: parseFloat(document.getElementById('batchQty').value) || 100,
+        arrival_shock_pct: parseFloat(document.getElementById('arrivalShock').value),
+        demand_shift_pct: parseFloat(document.getElementById('demandShift').value),
+        rainfall_anomaly_mm: parseFloat(document.getElementById('rainAnomaly').value),
+        market_configs: MARKET_CONFIGS,
+      };
+
+      try {
+        const res = await fetch('/api/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 422) {
+            document.getElementById('aiSellOverview').textContent = translate('stateDistrictError');
+          }
+          throw new Error(data.detail || 'Analysis error');
+        }
+        LAST_ANALYSIS = data;
+        if (!ACTIVE_CHART_MARKET || !data.market_results[ACTIVE_CHART_MARKET]) {
+          ACTIVE_CHART_MARKET = Object.keys(data.market_results)[0];
+        }
+        renderDashboard(data);
+      } catch (e) {
+        showBanner(e.message || 'Analysis error', true);
+      }
+    }
+
+    function renderDashboard(data) {
+      renderSellOverview(data);
+      // Hero KPIs
+      document.getElementById('kpiBestMarket').textContent = data.recommended_market;
+      document.getElementById('kpiAdvantage').textContent = `${data.advantage_over_second_inr >= 0 ? '+' : ''}₹${data.advantage_over_second_inr.toLocaleString('en-IN')} ${CURRENT_LANGUAGE === 'kn' ? 'ಎರಡನೇ ಮಾರುಕಟ್ಟೆಗಿಂತ ಹೆಚ್ಚು' : CURRENT_LANGUAGE === 'hi' ? 'दूसरी मंडी से अधिक' : 'net gain vs #2 market'}`;
+      const sk = data.avg_skill_vs_naive_pct;
+      document.getElementById('kpiSkill').textContent = (sk >= 0 ? '+' : '') + sk.toFixed(1) + '%';
+
+      const alerts = Object.entries(data.market_results).filter(([, v]) => v.mismatch.severity !== 'ok');
+      document.getElementById('kpiAlerts').textContent = data.arrival_data_available
+        ? `${alerts.length} / ${Object.keys(data.market_results).length}`
+        : '—';
+      document.getElementById('kpiAlertSub').textContent = !data.arrival_data_available
+        ? translate('volumeUnavailable')
+        : alerts.length
+          ? alerts.map(([m, v]) => `${m}: ${localizedStatus(v.mismatch.status)}`).join(' • ')
+          : translate('statusBalanced');
+
+      // Market Tabs
+      const tabs = document.getElementById('marketChartTabs');
+      tabs.innerHTML = Object.keys(data.market_results).map(mkt => `
+        <button type="button" data-market-tab="${escapeHtml(mkt)}" class="text-xs px-2.5 py-1 rounded-md font-medium border transition ${
+          mkt === ACTIVE_CHART_MARKET
+            ? 'bg-slate-900 text-white border-slate-900'
+            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+        }">${escapeHtml(mkt)}</button>
+      `).join('');
+      tabs.querySelectorAll('[data-market-tab]').forEach(button => {
+        button.addEventListener('click', () => switchChartMarket(button.dataset.marketTab));
+      });
+
+      document.getElementById('uncertaintyNote').textContent = `${translate('explainability')}: ${translate('uncertaintyNote')}`;
+      document.getElementById('recommendationReason').textContent = localizedRecommendation(data);
+
+      renderPriceChart(data);
+      renderMismatchCards(data);
+      renderRankingsAndRevChart(data);
+      renderLeaderboard(data);
+      renderRedistribution(data);
+    }
+
+    function renderSellOverview(data) {
+      const date = new Date(`${data.recommended_sell_date}T12:00:00`).toLocaleDateString(
+        LANGUAGE_LOCALES[CURRENT_LANGUAGE],
+        { weekday: 'long', month: 'long', day: 'numeric' },
+      );
+      const price = `₹${Number(data.recommended_sell_price).toLocaleString(LANGUAGE_LOCALES[CURRENT_LANGUAGE])}/${translate('unitQuintal')}`;
+      const market = data.recommended_market;
+      const crop = cropLabel(data.commodity);
+      let overview;
+      if (CURRENT_LANGUAGE === 'kn') {
+        overview = `${crop} ಬೆಳೆಗೆ ${date} ರಂದು ${market} ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಮಾರಾಟ ಮಾಡಲು ಮಾದರಿ ಸೂಚಿಸುತ್ತದೆ. ಅಂದಾಜು ಬೆಲೆ ${price}. ಇದು ${data.horizon} ದಿನಗಳ ಬೆಲೆ ಮುನ್ಸೂಚನೆ; ಅಂತಿಮ ನಿರ್ಧಾರಕ್ಕೂ ಮೊದಲು ಸ್ಥಳೀಯ ಬೆಲೆ ಮತ್ತು ಸಾರಿಗೆ ವೆಚ್ಚ ಪರಿಶೀಲಿಸಿ.`;
+      } else if (CURRENT_LANGUAGE === 'hi') {
+        overview = `${crop} के लिए मॉडल ${date} को ${market} मंडी में बेचने का सुझाव देता है। अनुमानित भाव ${price}। यह ${data.horizon} दिनों के भाव पूर्वानुमान पर आधारित है; निर्णय से पहले स्थानीय भाव और परिवहन लागत जाँचें।`;
+      } else {
+        overview = `For ${crop}, the model favors ${market} on ${date}. Forecast price: ${price}. This uses a ${data.horizon}-day price forecast; verify local prices and transport costs before deciding.`;
+      }
+      document.getElementById('aiSellOverview').textContent = overview;
+      document.getElementById('dataCaveat').textContent = data.arrival_data_available
+        ? translate('transportDisclaimer')
+        : `${translate('volumeUnavailable')} ${translate('priceOnlyCaveat')}`;
+    }
+
+    function localizedRecommendation(data) {
+      const best = data.market_rankings[0];
+      const runner = data.market_rankings[1];
+      if (!best) return '';
+      if (CURRENT_LANGUAGE === 'kn') {
+        return `${best.market} ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಅಂದಾಜು ನಿವ್ವಳ ಆದಾಯ ₹${best.net_revenue.toLocaleString('en-IN')}. ${runner ? `${runner.market} ಗಿಂತ ₹${data.advantage_over_second_inr.toLocaleString('en-IN')} ಹೆಚ್ಚು.` : ''} ಸಾರಿಗೆ ಮತ್ತು ಅಂದಾಜು ನಷ್ಟವನ್ನು ಕಡಿತಗೊಳಿಸಿ ಲೆಕ್ಕಿಸಲಾಗಿದೆ.`;
+      }
+      if (CURRENT_LANGUAGE === 'hi') {
+        return `${best.market} मंडी में अनुमानित शुद्ध आय ₹${best.net_revenue.toLocaleString('en-IN')} है। ${runner ? `${runner.market} से ₹${data.advantage_over_second_inr.toLocaleString('en-IN')} अधिक।` : ''} परिवहन और अनुमानित खराबा घटाकर गणना की गई है।`;
+      }
+      return `${best.market} has the highest estimated net realization at ₹${best.net_revenue.toLocaleString('en-IN')}${runner ? `, ahead of ${runner.market} by ₹${data.advantage_over_second_inr.toLocaleString('en-IN')}` : ''}, after estimated transport and spoilage.`;
+    }
+
+    function switchChartMarket(mkt) {
+      ACTIVE_CHART_MARKET = mkt;
+      renderDashboard(LAST_ANALYSIS);
+    }
+
+    function renderPriceChart(data) {
+      const m = data.market_results[ACTIVE_CHART_MARKET];
+      const obsLen = m.observed_dates.length;
+      const fcLen = m.forecast_dates.length;
+      const labels = [...m.observed_dates, ...m.forecast_dates];
+
+      const obsSeries = [...m.observed_prices, ...Array(fcLen).fill(null)];
+      const anchor = m.observed_prices[obsLen - 1];
+      const fcSeries = [...Array(obsLen - 1).fill(null), anchor, ...m.forecast_prices];
+      const simSeries = [...Array(obsLen - 1).fill(null), anchor, ...m.simulated_prices];
+      const upperSeries = [...Array(obsLen - 1).fill(null), anchor, ...m.ci_upper];
+      const lowerSeries = [...Array(obsLen - 1).fill(null), anchor, ...m.ci_lower];
+
+      const ctx = document.getElementById('priceChart').getContext('2d');
+      if (priceChartInstance) priceChartInstance.destroy();
+
+      priceChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `${ACTIVE_CHART_MARKET} — ${translate('observed')}`,
+              data: obsSeries,
+              borderColor: '#0f172a',
+              backgroundColor: '#0f172a',
+              borderWidth: 2,
+              pointRadius: 1.5,
+              tension: 0.25,
+            },
+            {
+              label: `${translate('baselineForecast')} (${m.selected_model})`,
+              data: fcSeries,
+              borderColor: '#2563eb',
+              borderDash: [6, 4],
+              borderWidth: 2.2,
+              pointRadius: 2.5,
+              tension: 0.25,
+            },
+            {
+              label: translate('whatIf'),
+              data: simSeries,
+              borderColor: '#d97706',
+              borderDash: [3, 3],
+              borderWidth: 2.2,
+              pointRadius: 2.5,
+              tension: 0.25,
+            },
+            {
+              label: '90% CI Upper',
+              data: upperSeries,
+              borderColor: 'transparent',
+              backgroundColor: 'rgba(37, 99, 235, 0.13)',
+              fill: '+1',
+              pointRadius: 0,
+            },
+            {
+              label: '90% CI Lower',
+              data: lowerSeries,
+              borderColor: 'transparent',
+              fill: false,
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                boxWidth: 12,
+                font: { size: 11 },
+                filter: item => !item.text.includes('CI ')
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { maxTicksLimit: 9, font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { font: { size: 10 }, callback: v => '₹' + v } }
+          }
+        }
+      });
+      priceChartInstance.config._forecastStartIndex = obsLen - 1;
+      priceChartInstance.update();
+    }
+
+    function renderMismatchCards(data) {
+      const badgeStyles = {
+        danger: 'bg-rose-100 text-rose-800 border-rose-300',
+        warning: 'bg-amber-100 text-amber-800 border-amber-300',
+        amber: 'bg-yellow-100 text-yellow-800 border-yellow-300',
+        ok: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      };
+      const barColors = {
+        danger: 'bg-rose-500',
+        warning: 'bg-amber-500',
+        amber: 'bg-yellow-500',
+        ok: 'bg-emerald-500',
+      };
+
+      document.getElementById('mismatchGrid').innerHTML = Object.entries(data.market_results).map(([mkt, info]) => {
+        const mm = info.mismatch;
+        const cfg = MARKET_CONFIGS[mkt];
+        const utilWidth = data.arrival_data_available ? Math.min(100, mm.storage_utilization_pct) : 0;
+        const statusText = localizedStatus(mm.status);
+        const volumeMetrics = data.arrival_data_available
+          ? `<div class="grid grid-cols-3 gap-2 text-xs bg-white p-2 rounded border border-slate-200">
+              <div><div class="text-[10px] text-slate-500">${translate('projectedArrival')}</div><div class="font-bold">${mm.proj_daily_arrival_qtl} ${translate('unitQuintalDay')}</div></div>
+              <div><div class="text-[10px] text-slate-500">${translate('effectiveDemand')}</div><div class="font-bold">${mm.eff_daily_demand_qtl} ${translate('unitQuintalDay')}</div></div>
+              <div><div class="text-[10px] text-slate-500">${translate('sdRatio')}</div><div class="font-bold">${mm.sd_ratio}x</div></div>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600">${translate('storageUse')}</span>
+                <span class="font-bold">${mm.storage_utilization_pct}% (${translate('wastageRisk')}: ${mm.wastage_risk_pct}%)</span>
+              </div>
+              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full ${barColors[mm.severity]}" style="width: ${utilWidth}%"></div>
+              </div>
+            </div>`
+          : `<p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">${translate('volumeUnavailable')}</p>`;
+        const configInputs = data.arrival_data_available
+          ? `<div>
+              <label class="text-slate-500 block">${translate('dailyDemand')}</label>
+              <input type="number" value="${cfg.demand_qtl}" data-market-config="${escapeHtml(mkt)}" data-field="demand_qtl" class="w-full border border-slate-300 rounded px-1.5 py-1 bg-white font-mono" />
+            </div>
+            <div>
+              <label class="text-slate-500 block">${translate('storageCapacity')}</label>
+              <input type="number" value="${cfg.storage_capacity_qtl}" data-market-config="${escapeHtml(mkt)}" data-field="storage_capacity_qtl" class="w-full border border-slate-300 rounded px-1.5 py-1 bg-white font-mono" />
+            </div>`
+          : '';
+        return `
+          <div class="border border-slate-200 rounded-lg p-3.5 bg-slate-50/50 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-800">${escapeHtml(mkt)} ${translate('marketSuffix')}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded border ${badgeStyles[mm.severity]}">${escapeHtml(statusText)}</span>
+            </div>
+            ${volumeMetrics}
+            <div class="grid ${data.arrival_data_available ? 'grid-cols-3' : 'grid-cols-1'} gap-2 pt-1 text-[11px]">
+              ${configInputs}
+              <div>
+                <label class="text-slate-500 block">${translate('transportPerQtl')}</label>
+                <input type="number" value="${cfg.transport_cost_per_qtl}" data-market-config="${escapeHtml(mkt)}" data-field="transport_cost_per_qtl" class="w-full border border-slate-300 rounded px-1.5 py-1 bg-white font-mono" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.querySelectorAll('[data-market-config]').forEach(input => {
+        input.addEventListener('change', () => updateMarketConfig(input.dataset.marketConfig, input.dataset.field, input.value));
+      });
+    }
+
+    function renderRankingsAndRevChart(data) {
+      document.getElementById('rankingTableBody').innerHTML = data.market_rankings.map(r => `
+        <tr class="${r.rank === 1 ? 'bg-emerald-50/60 font-semibold' : ''}">
+          <td class="py-2 pr-2">
+            <span class="inline-block w-5 text-center rounded ${r.rank === 1 ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'}">#${r.rank}</span>
+            <span class="ml-1">${escapeHtml(r.market)}</span>
+          </td>
+          <td class="py-2 px-2">₹${r.avg_sim_price.toLocaleString('en-IN')}</td>
+          <td class="py-2 px-2">₹${r.gross_revenue.toLocaleString('en-IN')}</td>
+          <td class="py-2 px-2 text-rose-600">-₹${r.transport_cost.toLocaleString('en-IN')}</td>
+          <td class="py-2 px-2 text-amber-600">-₹${r.spoilage_cost.toLocaleString('en-IN')}</td>
+          <td class="py-2 pl-2 text-right font-bold text-slate-900">₹${r.net_revenue.toLocaleString('en-IN')}</td>
+        </tr>
+      `).join('');
+
+      const ctx = document.getElementById('revenueChart').getContext('2d');
+      if (revenueChartInstance) revenueChartInstance.destroy();
+      revenueChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.market_rankings.map(r => r.market),
+          datasets: [
+            { label: translate('netRevenue'), data: data.market_rankings.map(r => r.net_revenue), backgroundColor: '#059669' },
+            { label: translate('transport'), data: data.market_rankings.map(r => r.transport_cost), backgroundColor: '#ef4444' },
+            { label: translate('spoilage'), data: data.market_rankings.map(r => r.spoilage_cost), backgroundColor: '#f59e0b' },
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, ticks: { font: { size: 10 }, callback: v => '₹' + (v / 1000).toFixed(0) + 'k' } }
+          },
+          plugins: { legend: { labels: { boxWidth: 10, font: { size: 10 } } } }
+        }
+      });
+    }
+
+    function renderLeaderboard(data) {
+      const m = data.market_results[ACTIVE_CHART_MARKET];
+      const backtestSub = CURRENT_LANGUAGE === 'kn'
+        ? `ಮಾರುಕಟ್ಟೆ: ${ACTIVE_CHART_MARKET} • ${translate('backtestWindow')}: ${m.test_window_days} ದಿನ • ${translate('selectedModel')}: ${m.selected_model}`
+        : CURRENT_LANGUAGE === 'hi'
+          ? `मंडी: ${ACTIVE_CHART_MARKET} • ${translate('backtestWindow')}: ${m.test_window_days} दिन • ${translate('selectedModel')}: ${m.selected_model}`
+          : `Market: ${ACTIVE_CHART_MARKET} • ${translate('backtestWindow')}: last ${m.test_window_days} days (${translate('selectedModel')}: ${m.selected_model})`;
+      document.getElementById('backtestSub').textContent = backtestSub;
+      const names = {
+        naive: translate('backtestModelNaive'),
+        moving_avg: translate('backtestModelMoving'),
+        holtwinters: translate('backtestModelHolt'),
+        ridge: translate('backtestModelRidge')
+      };
+      document.getElementById('leaderboardBody').innerHTML = Object.entries(m.leaderboard).map(([k, v]) => {
+        const isSel = k === m.selected_model;
+        return `
+          <tr class="${isSel ? 'bg-blue-50 font-semibold' : ''}">
+            <td class="py-1.5">${names[k] || k} ${isSel ? '★' : ''}</td>
+            <td class="py-1.5">₹${v.mae}</td>
+            <td class="py-1.5">₹${v.rmse}</td>
+            <td class="py-1.5">${v.mape}%</td>
+            <td class="py-1.5 text-right ${v.skill_vs_naive_pct > 0 ? 'text-emerald-600 font-bold' : 'text-slate-500'}">
+              ${v.skill_vs_naive_pct > 0 ? '+' : ''}${v.skill_vs_naive_pct}%
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderRedistribution(data) {
+      const el = document.getElementById('redistributionList');
+      if (!data.redistribution_plan.length) {
+        el.innerHTML = `<div class="text-slate-500 bg-slate-50 border border-slate-200 rounded p-2.5">${translate('noTransfers')}</div>`;
+        return;
+      }
+      el.innerHTML = data.redistribution_plan.map(t => `
+        <div class="bg-indigo-50/60 border border-indigo-200 rounded p-2.5">
+          <div class="font-bold text-indigo-950">
+            ${translate('redirect')} ${t.qty_qtl} qtl: ${escapeHtml(t.from_market)} → ${escapeHtml(t.to_market)}
+          </div>
+          <div class="text-indigo-800 mt-0.5">
+            ${translate('netArbitrage')}: <strong>+₹${t.total_net_gain.toLocaleString('en-IN')}</strong>
+            (₹${t.unit_arbitrage_gain}/qtl after ₹${t.inter_mandi_transport_qtl}/qtl ${translate('interFreight')})
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function initScrollEffects() {
+      const revealTargets = document.querySelectorAll('[data-reveal]');
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion || !('IntersectionObserver' in window)) {
+        revealTargets.forEach(target => target.classList.add('is-visible'));
+      } else {
+        document.documentElement.classList.add('motion-ready');
+        const revealObserver = new IntersectionObserver(entries => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              revealObserver.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
+        revealTargets.forEach(target => revealObserver.observe(target));
+      }
+
+      const progressBar = document.getElementById('scrollProgress');
+      let progressFramePending = false;
+      const updateProgress = () => {
+        progressFramePending = false;
+        const scrollableHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const progress = scrollableHeight > 0 ? Math.min(window.scrollY / scrollableHeight, 1) : 0;
+        progressBar.style.transform = `scaleX(${progress})`;
+      };
+      window.addEventListener('scroll', () => {
+        if (!progressFramePending) {
+          progressFramePending = true;
+          window.requestAnimationFrame(updateProgress);
+        }
+      }, { passive: true });
+      window.addEventListener('resize', updateProgress, { passive: true });
+      updateProgress();
+    }
+
+    // Boot
+    initScrollEffects();
+    setLanguage(document.getElementById('languageSelect').value);
+    updateSliderLabels();
+    loadDemo();
+  </script>
+</body>
+</html>
