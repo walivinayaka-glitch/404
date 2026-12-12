@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraFlux // Agri-Supply Mismatch & Price Volatility Engine</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            soil: {
+              950: '#070C09',
+              900: '#0C1410',
+              800: '#132019',
+              700: '#1D3026',
+            },
+            harvest: '#F5A623',
+            chlorophyll: '#10B981',
+            monsoon: '#06B6D4',
+            alert: '#EF4444',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #070C09;
+      color: #E2ECE6;
+      background-image: 
+        radial-gradient(circle at 15% 10%, rgba(16, 185, 129, 0.08) 0%, transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(245, 166, 35, 0.06) 0%, transparent 35%),
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    .glass-panel {
+      background: rgba(12, 20, 16, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(16, 185, 129, 0.14);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1D3026;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #10B981;
+      border: 2px solid #070C09;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #F5A623;
+    }
+
+    /* Ticker Animation */
+    @keyframes ticker {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: ticker 34s linear infinite;
+    }
+    .ticker-track:hover {
+      animation-play-state: paused;
+    }
+
+    /* Animated Supply Flow SVG Lines */
+    @keyframes flowDash {
+      to { stroke-dashoffset: -28; }
+    }
+    .flow-line {
+      stroke-dasharray: 6 8;
+      animation: flowDash 1.4s linear infinite;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(2.2); opacity: 0; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .pulse-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #070C09; }
+    ::-webkit-scrollbar-thumb { background: #1D3026; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #10B981; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-chlorophyll/30 selection:text-white">
+
+  <!-- TOP LIVE MARKET TICKER -->
+  <div class="w-full bg-soil-950 border-b border-chlorophyll/15 overflow-hidden py-1.5 text-xs font-mono">
+    <div id="liveTicker" class="ticker-track gap-8 px-4 text-slate-300">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+
+  <!-- HEADER / NAVIGATION -->
+  <header class="sticky top-0 z-30 bg-soil-950/85 backdrop-blur-md border-b border-white/5">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-chlorophyll to-emerald-800 flex items-center justify-center shadow-lg shadow-chlorophyll/20 border border-chlorophyll/40">
+          <svg class="w-5 h-5 text-soil-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display font-bold text-lg tracking-tight text-white">TERRA<span class="text-chlorophyll">FLUX</span></h1>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-chlorophyll/10 text-chlorophyll border border-chlorophyll/25">v2.6 ENGINE</span>
+          </div>
+          <p class="text-[11px] text-slate-400 font-mono">Supply-Demand Mismatch & Volatility Forecasting</p>
+        </div>
+      </div>
+
+      <!-- Commodity Switcher -->
+      <div id="commodityTabs" class="flex items-center gap-1.5 bg-soil-900 p-1 rounded-xl border border-white/5 overflow-x-auto max-w-full">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- System Status & Reset -->
+      <div class="flex items-center gap-3">
+        <div class="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 bg-soil-900 px-3 py-1.5 rounded-lg border border-white/5">
+          <span class="w-2 h-2 rounded-full bg-chlorophyll animate-pulse"></span>
+          <span>142 MANDIS SYNCED</span>
+        </div>
+        <button id="resetBtn" class="text-xs font-mono px-3 py-1.5 rounded-lg bg-soil-800 hover:bg-soil-700 text-slate-200 border border-white/10 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          Reset Model
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN DASHBOARD CONTAINER -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- KPI HERO STRIP -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Spot vs Predicted Peak -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex justify-between items-start">
+          <span class="text-xs font-mono uppercase tracking-wider text-slate-400">8-Week Price Forecast</span>
+          <span id="kpiPriceBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiPredictedPrice" class="text-2xl sm:text-3xl font-display font-bold text-white font-mono">₹0</span>
+          <span class="text-xs text-slate-400 font-mono">/qtl</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-xs text-slate-400 font-mono border-t border-white/5 pt-2">
+          <span>Spot (<span id="kpiBenchmarkMandi"></span>):</span>
+          <span id="kpiSpotPrice" class="text-slate-200 font-medium">₹0</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Supply-Demand Mismatch -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex justify-between items-start">
+          <span class="text-xs font-mono uppercase tracking-wider text-slate-400">Supply-Demand Mismatch</span>
+          <span id="kpiMismatchBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiMismatchPct" class="text-2xl sm:text-3xl font-display font-bold font-mono">0%</span>
+          <span id="kpiMismatchMT" class="text-xs text-slate-400 font-mono">0k MT</span>
+        </div>
+        <!-- Visual Mismatch Balance Bar -->
+        <div class="mt-3">
+          <div class="w-full h-1.5 bg-soil-800 rounded-full relative overflow-hidden">
+            <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-white/40 z-10"></div>
+            <div id="kpiMismatchBar" class="h-full transition-all duration-300 rounded-full absolute"></div>
+          </div>
+          <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
+            <span>SEVERE DEFICIT</span>
+            <span>EQUILIBRIUM</span>
+            <span>GLUT</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI 3: Price Volatility Index (PVI) -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex justify-between items-start">
+          <span class="text-xs font-mono uppercase tracking-wider text-slate-400">Volatility Index (PVI)</span>
+          <span id="kpiPviBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold"></span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiPviScore" class="text-2xl sm:text-3xl font-display font-bold font-mono text-white">0</span>
+          <span class="text-xs text-slate-400 font-mono">/ 100 risk score</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-xs text-slate-400 font-mono border-t border-white/5 pt-2">
+          <span>30d Implied Swing:</span>
+          <span id="kpiSwingRange" class="text-harvest font-medium">±0%</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Cross-Mandi Arbitrage Opportunity -->
+      <div class="glass-panel rounded-2xl p-4 relative overflow-hidden">
+        <div class="flex justify-between items-start">
+          <span class="text-xs font-mono uppercase tracking-wider text-slate-400">Max Arbitrage Spread</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-monsoon/15 text-monsoon border border-monsoon/30">LIVE CORRIDOR</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpiArbSpread" class="text-2xl sm:text-3xl font-display font-bold font-mono text-monsoon">₹0</span>
+          <span class="text-xs text-slate-400 font-mono">/qtl net</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-xs text-slate-400 font-mono border-t border-white/5 pt-2 truncate">
+          <span id="kpiArbRoute" class="text-slate-200 truncate">Hub → Metro</span>
+          <span class="text-chlorophyll text-[11px]">ROUTE OPTIMAL</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN 12-COLUMN WORKSPACE -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- LEFT/CENTER COLUMN (8 cols): CHARTS & SPATIAL FLOW MAP -->
+      <div class="lg:col-span-8 space-y-6">
+
+        <!-- PREDICTIVE VOLATILITY FAN CHART -->
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="font-display font-semibold text-base text-white flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-harvest"></span>
+                <span id="chartTitle">Price Volatility Cone & Equilibrium Forecast</span>
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">Historical mandi spot vs. 8-week econometric trajectory with 90% confidence volatility envelope.</p>
+            </div>
+            <div class="flex items-center gap-1 bg-soil-900 p-1 rounded-lg border border-white/5 text-xs font-mono">
+              <button id="viewPriceBtn" class="px-2.5 py-1 rounded bg-chlorophyll/20 text-chlorophyll border border-chlorophyll/30 transition">Price Cone</button>
+              <button id="viewGapBtn" class="px-2.5 py-1 rounded text-slate-400 hover:text-white transition">Supply vs Demand</button>
+            </div>
+          </div>
+
+          <div class="relative h-[320px] w-full">
+            <canvas id="mainForecastChart"></canvas>
+          </div>
+
+          <!-- Chart Legend / Model Telemetry Footer -->
+          <div class="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono text-slate-400">
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-monsoon inline-block"></span> Historical Spot</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-harvest inline-block"></span> Predicted Mean</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-2.5 bg-harvest/20 border border-harvest/40 inline-block rounded-sm"></span> 90% Volatility Cone</span>
+            </div>
+            <div id="elasticityReadout" class="text-slate-300">
+              Elasticity (ε): -0.32 | Perishability: High
+            </div>
+          </div>
+        </div>
+
+        <!-- SPATIAL SUPPLY-FLOW & MANDI ARBITRAGE NETWORK -->
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-display font-semibold text-base text-white flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-monsoon"></span>
+                National Agri-Corridor & Mismatch Radar
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">Live flow vectors from surplus producing clusters (emerald) to deficit consumption hubs (crimson/amber).</p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] font-mono">
+              <span class="flex items-center gap-1 text-chlorophyll"><span class="w-2 h-2 rounded-full bg-chlorophyll"></span> Surplus Hub</span>
+              <span class="flex items-center gap-1 text-alert"><span class="w-2 h-2 rounded-full bg-alert"></span> Deficit Metro</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <!-- Stylized India Telemetry Map SVG -->
+            <div class="md:col-span-7 relative bg-soil-950/80 rounded-xl border border-white/5 p-3 flex items-center justify-center overflow-hidden min-h-[300px]">
+              <svg id="corridorMap" viewBox="0 0 420 420" class="w-full max-w-[360px] h-auto select-none">
+                <!-- Stylized Geometric Outline of India -->
+                <path d="M168,26 L205,34 L224,62 L212,92 L245,112 L286,128 L338,118 L374,132 L352,165 L322,162 L302,192 L285,222 L248,255 L222,298 L205,348 L184,394 L166,374 L148,325 L128,272 L114,225 L75,212 L68,182 L94,164 L82,136 L118,108 L144,74 L148,44 Z" 
+                  fill="rgba(16, 185, 129, 0.04)" 
+                  stroke="rgba(16, 185, 129, 0.25)" 
+                  stroke-width="1.5" 
+                  stroke-linejoin="round" />
+                
+                <!-- Subtle Latitude/Longitude Radar Grid -->
+                <line x1="40" y1="140" x2="390" y2="140" stroke="rgba(255,255,255,0.03)" stroke-dasharray="3 3"/>
+                <line x1="40" y1="260" x2="390" y2="260" stroke="rgba(255,255,255,0.03)" stroke-dasharray="3 3"/>
+                <line x1="190" y1="20" x2="190" y2="400" stroke="rgba(255,255,255,0.03)" stroke-dasharray="3 3"/>
+
+                <!-- Dynamic Flow Lines Group -->
+                <g id="mapFlows"></g>
+                <!-- Dynamic Hub Nodes Group -->
+                <g id="mapNodes"></g>
+              </svg>
+
+              <!-- Floating Map Telemetry Badge -->
+              <div class="absolute bottom-2.5 left-3 text-[10px] font-mono text-slate-500">
+                GRID: IN-AGRI-SAT // CLICK HUBS TO INSPECT
+              </div>
+            </div>
+
+            <!-- Selected Corridor / Hub Telemetry Details -->
+            <div class="md:col-span-5 space-y-3">
+              <div class="bg-soil-900/90 rounded-xl p-3.5 border border-white/5">
+                <div class="text-[11px] font-mono text-slate-400 uppercase mb-1">Active Supply Corridor</div>
+                <div id="corridorHeadline" class="font-display font-semibold text-white text-sm">Lasalgaon → Delhi NCR</div>
+                <div class="grid grid-cols-2 gap-2 mt-3 text-xs font-mono">
+                  <div class="bg-soil-950 p-2 rounded-lg border border-white/5">
+                    <span class="text-slate-500 block text-[10px]">FREIGHT COST</span>
+                    <span id="corridorFreight" class="text-slate-200 font-semibold">₹340/qtl</span>
+                  </div>
+                  <div class="bg-soil-950 p-2 rounded-lg border border-white/5">
+                    <span class="text-slate-500 block text-[10px]">TRANSIT LOSS</span>
+                    <span id="corridorLoss" class="text-harvest font-semibold">4.2%</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Node Cards List -->
+              <div id="corridorList" class="space-y-2 max-h-[185px] overflow-y-auto pr-1">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN (4 cols): SHOCK SIMULATOR & AI ADVISOR -->
+      <div class="lg:col-span-4 space-y-6">
+
+        <!-- WHAT-IF SHOCK SIMULATOR ("CHAOS ENGINE") -->
+        <div class="glass-panel rounded-2xl p-5 border-harvest/20">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="font-display font-semibold text-base text-white flex items-center gap-2">
+                <svg class="w-4 h-4 text-harvest" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                Shock Scenario Simulator
+              </h2>
+              <p class="text-xs text-slate-400">Stress-test macro shocks in real time.</p>
+            </div>
+          </div>
+
+          <!-- Quick Scenario Presets -->
+          <div class="grid grid-cols-2 gap-1.5 mb-5">
+            <button onclick="applyPreset('baseline')" class="preset-btn text-[11px] font-mono py-1.5 px-2 rounded-lg bg-soil-900 hover:bg-soil-800 border border-white/10 text-slate-300 transition">
+              ⚖️ Normal Baseline
+            </button>
+            <button onclick="applyPreset('drought')" class="preset-btn text-[11px] font-mono py-1.5 px-2 rounded-lg bg-soil-900 hover:bg-alert/20 border border-alert/25 text-red-300 transition">
+              ☀️ El Niño Drought
+            </button>
+            <button onclick="applyPreset('glut')" class="preset-btn text-[11px] font-mono py-1.5 px-2 rounded-lg bg-soil-900 hover:bg-chlorophyll/20 border border-chlorophyll/25 text-emerald-300 transition">
+              🌾 Bumper Glut
+            </button>
+            <button onclick="applyPreset('logistics')" class="preset-btn text-[11px] font-mono py-1.5 px-2 rounded-lg bg-soil-900 hover:bg-harvest/20 border border-harvest/25 text-amber-300 transition">
+              🚛 Fuel & Export Shock
+            </button>
+          </div>
+
+          <!-- Sliders -->
+          <div class="space-y-4 text-xs">
+            <!-- 1. Monsoon Anomaly -->
+            <div>
+              <div class="flex justify-between font-mono mb-1.5">
+                <label class="text-slate-300">Monsoon / Rainfall Anomaly</label>
+                <span id="valMonsoon" class="text-monsoon font-semibold">0% (Normal)</span>
+              </div>
+              <input id="sliderMonsoon" type="range" min="-45" max="45" value="0" class="w-full" />
+              <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-0.5">
+                <span>-45% Drought</span>
+                <span>0%</span>
+                <span>+45% Flood</span>
+              </div>
+            </div>
+
+            <!-- 2. Fuel & Logistics Shock -->
+            <div>
+              <div class="flex justify-between font-mono mb-1.5">
+                <label class="text-slate-300">Diesel / Freight Cost Shock</label>
+                <span id="valLogistics" class="text-harvest font-semibold">+0%</span>
+              </div>
+              <input id="sliderLogistics" type="range" min="0" max="50" value="0" class="w-full" />
+            </div>
+
+            <!-- 3. Cold Storage Buffer -->
+            <div>
+              <div class="flex justify-between font-mono mb-1.5">
+                <label class="text-slate-300">Cold Storage / Buffer Stock</label>
+                <span id="valStorage" class="text-chlorophyll font-semibold">60%</span>
+              </div>
+              <input id="sliderStorage" type="range" min="15" max="95" value="60" class="w-full" />
+            </div>
+
+            <!-- 4. Seasonal / Festive Demand Surge -->
+            <div>
+              <div class="flex justify-between font-mono mb-1.5">
+                <label class="text-slate-300">Festive / Retail Demand Surge</label>
+                <span id="valDemand" class="text-white font-semibold">+0%</span>
+              </div>
+              <input id="sliderDemand" type="range" min="-15" max="30" value="0" class="w-full" />
+            </div>
+
+            <!-- 5. Export Policy Toggle -->
+            <div>
+              <label class="block font-mono text-slate-300 mb-1.5">Trade & Export Policy Regime</label>
+              <div class="grid grid-cols-3 gap-1.5 bg-soil-900 p-1 rounded-lg border border-white/5 font-mono text-[11px]">
+                <button data-policy="open" class="policy-btn py-1.5 rounded text-center transition">Open Export</button>
+                <button data-policy="duty" class="policy-btn py-1.5 rounded text-center transition">20% Duty</button>
+                <button data-policy="ban" class="policy-btn py-1.5 rounded text-center transition">Export Ban</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI PERSONA DECISION ENGINE -->
+        <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-display font-semibold text-base text-white flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-chlorophyll animate-ping"></span>
+                Actionable Advisory Engine
+              </h2>
+              <span id="aiConfidence" class="text-[10px] font-mono px-2 py-0.5 rounded bg-chlorophyll/15 text-chlorophyll">CONF: 89%</span>
+            </div>
+
+            <!-- Persona Tabs -->
+            <div class="grid grid-cols-3 gap-1 bg-soil-900 p-1 rounded-lg border border-white/5 text-xs font-mono mb-4">
+              <button data-persona="farmer" class="persona-btn py-1.5 rounded transition">Farmer / FPO</button>
+              <button data-persona="trader" class="persona-btn py-1.5 rounded transition">Agri-Trader</button>
+              <button data-persona="policy" class="persona-btn py-1.5 rounded transition">Policymaker</button>
+            </div>
+
+            <!-- Dynamic Advisory Body -->
+            <div id="advisoryCard" class="bg-soil-950/90 rounded-xl p-4 border border-white/5 space-y-3">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- BOTTOM MATRIX: REGIONAL MANDI VOLATILITY TABLE -->
+    <section class="glass-panel rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="font-display font-semibold text-base text-white">Regional Mandi Arrival & Price Signal Matrix</h2>
+          <p class="text-xs text-slate-400">Live simulated spot telemetry across major benchmark APMC yards for <span id="tableCropName" class="text-chlorophyll font-semibold"></span>.</p>
+        </div>
+        <span class="text-[11px] font-mono text-slate-400">UNITS: ₹ / QUINTAL (100 KG)</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs font-mono">
+          <thead>
+            <tr class="border-b border-white/10 text-slate-400 uppercase text-[11px]">
+              <th class="py-2.5 px-3">Mandi / Market Yard</th>
+              <th class="py-2.5 px-3">Role</th>
+              <th class="py-2.5 px-3 text-right">Spot Price</th>
+              <th class="py-2.5 px-3 text-right">Projected 30d</th>
+              <th class="py-2.5 px-3 text-right">Daily Arrivals</th>
+              <th class="py-2.5 px-3 text-right">Local Mismatch</th>
+              <th class="py-2.5 px-3 text-center">Engine Signal</th>
+            </tr>
+          </thead>
+          <tbody id="mandiTableBody" class="divide-y divide-white/5">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-[1440px] mx-auto px-6 py-6 text-center text-xs font-mono text-slate-500 border-t border-white/5 mt-8">
+    TERRAFLUX ENGINE // SIMULATED ECONOMETRIC & SPATIAL TELEMETRY FOR DEMONSTRATION PURPOSES
+  </footer>
+
+  <!-- CORE ENGINE LOGIC -->
+  <script>
+    // =========================================================================
+    // 1. COMMODITY DATASET & ECONOMETRIC PARAMETERS (INDIA MANDI BENCHMARKS)
+    // =========================================================================
+    const COMMODITIES = {
+      onion: {
+        id: 'onion',
+        name: 'Onion',
+        icon: '🧅',
+        benchmark: 'Lasalgaon APMC',
+        basePrice: 2650,          // ₹ / Quintal
+        baseSupply: 480,          // '000 MT / month
+        baseDemand: 465,          // '000 MT / month
+        elasticity: 0.28,         // Inelastic demand -> huge price spikes on deficit
+        perishability: 0.55,      // Moderate-high perishability
+        rainSensitivity: 0.85,    // Very sensitive to unseasonal rain / drought
+        exportShare: 0.14,
+        history: [2150, 2280, 2390, 2510, 2590, 2650],
+        mandis: [
+          { name: 'Lasalgaon (MH)', role: 'Surplus Hub', x: 132, y: 218, priceOffset: 0, arrivals: 1850, localBias: 0.14 },
+          { name: 'Indore (MP)', role: 'Surplus Hub', x: 162, y: 182, priceOffset: -110, arrivals: 1240, localBias: 0.09 },
+          { name: 'Azadpur Delhi', role: 'Deficit Metro', x: 174, y: 112, priceOffset: 560, arrivals: 980, localBias: -0.16 },
+          { name: 'Vashi Mumbai', role: 'Deficit Metro', x: 112, y: 234, priceOffset: 410, arrivals: 860, localBias: -0.11 },
+          { name: 'Yeshwanthpur BLR', role: 'Deficit Metro', x: 172, y: 316, priceOffset: 490, arrivals: 740, localBias: -0.13 }
+        ],
+        corridors: [
+          { from: 0, to: 2, freight: 340 },
+          { from: 0, to: 3, freight: 140 },
+          { from: 1, to: 2, freight: 260 },
+          { from: 0, to: 4, freight: 310 }
+        ]
+      },
+      tomato: {
+        id: 'tomato',
+        name: 'Tomato',
+        icon: '🍅',
+        benchmark: 'Kolar APMC',
+        basePrice: 3100,
+        baseSupply: 320,
+        baseDemand: 325,
+        elasticity: 0.22,         // Extreme volatility!
+        perishability: 0.92,      // Cold storage helps very little
+        rainSensitivity: 0.95,
+        exportShare: 0.04,
+        history: [2400, 2550, 2890, 2720, 2980, 3100],
+        mandis: [
+          { name: 'Kolar (KA)', role: 'Surplus Hub', x: 188, y: 320, priceOffset: 0, arrivals: 2100, localBias: 0.18 },
+          { name: 'Narayangaon (MH)', role: 'Surplus Hub', x: 134, y: 236, priceOffset: 120, arrivals: 1350, localBias: 0.11 },
+          { name: 'Koyambedu Chennai', role: 'Deficit Metro', x: 214, y: 318, priceOffset: 480, arrivals: 820, localBias: -0.14 },
+          { name: 'Azadpur Delhi', role: 'Deficit Metro', x: 174, y: 112, priceOffset: 820, arrivals: 910, localBias: -0.21 },
+          { name: 'Kolkata Posta', role: 'Deficit Metro', x: 294, y: 192, priceOffset: 760, arrivals: 690, localBias: -0.18 }
+        ],
+        corridors: [
+          { from: 0, to: 2, freight: 160 },
+          { from: 0, to: 3, freight: 520 },
+          { from: 1, to: 3, freight: 380 },
+          { from: 0, to: 4, freight: 470 }
+        ]
+      },
+      wheat: {
+        id: 'wheat',
+        name: 'Wheat',
+        icon: '🌾',
+        benchmark: 'Khanna Mandi',
+        basePrice: 2480,
+        baseSupply: 920,
+        baseDemand: 890,
+        elasticity: 0.58,         // Staple with MSP & buffer stock damping
+        perishability: 0.12,      // Highly storable
+        rainSensitivity: 0.50,
+        exportShare: 0.10,
+        history: [2380, 2400, 2415, 2430, 2455, 2480],
+        mandis: [
+          { name: 'Khanna (PB)', role: 'Surplus Hub', x: 162, y: 84, priceOffset: 0, arrivals: 4200, localBias: 0.22 },
+          { name: 'Sehore (MP)', role: 'Surplus Hub', x: 176, y: 184, priceOffset: 65, arrivals: 2900, localBias: 0.15 },
+          { name: 'Vashi Mumbai', role: 'Deficit Metro', x: 112, y: 234, priceOffset: 310, arrivals: 1450, localBias: -0.12 },
+          { name: 'Koyambedu Chennai', role: 'Deficit Metro', x: 214, y: 318, priceOffset: 390, arrivals: 1120, localBias: -0.16 },
+          { name: 'Kolkata Hub', role: 'Deficit Metro', x: 294, y: 192, priceOffset: 280, arrivals: 1300, localBias: -0.10 }
+        ],
+        corridors: [
+          { from: 0, to: 2, freight: 240 },
+          { from: 1, to: 2, freight: 170 },
+          { from: 1, to: 3, freight: 290 },
+          { from: 0, to: 4, freight: 250 }
+        ]
+      },
+      potato: {
+        id: 'potato',
+        name: 'Potato',
+        icon: '🥔',
+        benchmark: 'Agra Mandi',
+        basePrice: 1820,
+        baseSupply: 640,
+        baseDemand: 615,
+        elasticity: 0.36,
+        perishability: 0.35,      // Very responsive to cold storage!
+        rainSensitivity: 0.62,
+        exportShare: 0.05,
+        history: [1640, 1690, 1710, 1760, 1790, 1820],
+        mandis: [
+          { name: 'Agra (UP)', role: 'Surplus Hub', x: 188, y: 132, priceOffset: 0, arrivals: 3100, localBias: 0.20 },
+          { name: 'Hooghly (WB)', role: 'Surplus Hub', x: 288, y: 186, priceOffset: 80, arrivals: 2400, localBias: 0.14 },
+          { name: 'Azadpur Delhi', role: 'Deficit Metro', x: 174, y: 112, priceOffset: 240, arrivals: 1600, localBias: -0.09 },
+          { name: 'Hyderabad Hub', role: 'Deficit Metro', x: 188, y: 264, priceOffset: 430, arrivals: 980, localBias: -0.15 },
+          { name: 'Vashi Mumbai', role: 'Deficit Metro', x: 112, y: 234, priceOffset: 460, arrivals: 1150, localBias: -0.16 }
+        ],
+        corridors: [
+          { from: 0, to: 2, freight: 110 },
+          { from: 0, to: 4, freight: 290 },
+          { from: 0, to: 3, freight: 310 },
+          { from: 1, to: 3, freight: 280 }
+        ]
+      },
+      cotton: {
+        id: 'cotton',
+        name: 'Cotton',
+        icon: '☁️',
+        benchmark: 'Rajkot APMC',
+        basePrice: 7150,
+        baseSupply: 290,
+        baseDemand: 280,
+        elasticity: 0.45,
+        perishability: 0.08,
+        rainSensitivity: 0.72,
+        exportShare: 0.24,        // Highly export sensitive
+        history: [6890, 6950, 7020, 7080, 7110, 7150],
+        mandis: [
+          { name: 'Rajkot (GJ)', role: 'Surplus Hub', x: 96, y: 192, priceOffset: 0, arrivals: 1450, localBias: 0.19 },
+          { name: 'Akola (MH)', role: 'Surplus Hub', x: 168, y: 216, priceOffset: 110, arrivals: 1120, localBias: 0.12 },
+          { name: 'Coimbatore (TN)', role: 'Deficit Metro', x: 176, y: 348, priceOffset: 590, arrivals: 880, localBias: -0.18 },
+          { name: 'Ludhiana (PB)', role: 'Deficit Metro', x: 158, y: 78, priceOffset: 480, arrivals: 760, localBias: -0.14 },
+          { name: 'Surat Textile Hub', role: 'Deficit Metro', x: 114, y: 210, priceOffset: 240, arrivals: 1290, localBias: -0.08 }
+        ],
+        corridors: [
+          { from: 0, to: 4, freight: 115 },
+          { from: 0, to: 2, freight: 410 },
+          { from: 1, to: 2, freight: 340 },
+          { from: 0, to: 3, freight: 320 }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      cropId: 'onion',
+      monsoon: 0,        // -45 to +45 (%)
+      logistics: 0,      // 0 to +50 (%)
+      storage: 60,       // 15 to 95 (%)
+      demandSurge: 0,    // -15 to +30 (%)
+      policy: 'duty',    // 'open' | 'duty' | 'ban'
+      persona: 'farmer', // 'farmer' | 'trader' | 'policy'
+      chartMode: 'price',// 'price' | 'gap'
+      selectedCorridorIdx: 0
+    };
+
+    let mainChart = null;
+
+    // =========================================================================
+    // 3. ECONOMETRIC SIMULATION ENGINE
+    // =========================================================================
+    function runSimulation() {
+      const crop = COMMODITIES[state.cropId];
+
+      // A. Monsoon Supply Impact (Slight +5% rain is optimal; severe drought or floods hurt yields)
+      let rainImpact = 0;
+      if (state.monsoon < 0) {
+        // Drought hurts progressively harder
+        rainImpact = (state.monsoon / 100) * crop.rainSensitivity * 1.15;
+      } else if (state.monsoon <= 10) {
+        // Mildly positive monsoon boosts yield slightly
+        rainImpact = (state.monsoon / 100) * 0.25;
+      } else {
+        // Excess rain (>10%) causes waterlogging & crop rotting
+        rainImpact = -((state.monsoon - 10) / 100) * crop.rainSensitivity * 0.95;
+      }
+
+      // B. Logistics friction reduces effective delivered supply & adds cost-push
+      const logisticsSupplyDrag = -(state.logistics / 100) * 0.14 * (0.5 + crop.perishability);
+      const logisticsCostPush = (state.logistics / 100) * 0.22;
+
+      // C. Cold Storage Buffer Effect (effective mainly for less perishable crops)
+      const storageEffectiveness = 1 - crop.perishability * 0.78;
+      // Deviation from neutral 60% storage
+      const storageSupplyMod = ((state.storage - 60) / 100) * 0.35 * storageEffectiveness;
+
+      // D. Trade / Export Policy Impact on Demand
+      let policyDemandMod = 0;
+      if (state.policy === 'open') policyDemandMod = crop.exportShare * 0.85;
+      if (state.policy === 'duty') policyDemandMod = 0;
+      if (state.policy === 'ban')  policyDemandMod = -crop.exportShare * 1.15;
+
+      // Adjusted Aggregate Supply & Demand ('000 MT)
+      const adjSupply = Math.max(50, crop.baseSupply * (1 + rainImpact + logisticsSupplyDrag + storageSupplyMod));
+      const adjDemand = Math.max(50, crop.baseDemand * (1 + (state.demandSurge / 100) + policyDemandMod));
+
+      // Mismatch % (Negative = Deficit, Positive = Surplus)
+      const mismatchMT = adjSupply - adjDemand;
+      const mismatchPct = (mismatchMT / adjDemand) * 100;
+
+      // E. Price Equilibrium Calculation via Price Elasticity of Demand
+      // ΔP/P ≈ -(ΔQ/Q) / ε  + cost-push
+      let rawPriceDeltaPct = (-mismatchPct / (crop.elasticity * 100)) * 0.55 + logisticsCostPush;
+      // Clamp extreme mathematical explosions to realistic market bounds (-55% to +165%)
+      rawPriceDeltaPct = Math.max(-0.55, Math.min(1.65, rawPriceDeltaPct));
+
+      // F. Price Volatility Index (PVI: 0 - 100)
+      const baseVol = (1 - crop.elasticity) * 32 + crop.perishability * 22;
+      const shockVol = Math.abs(mismatchPct) * 1.35 + (state.logistics * 0.35) + (Math.abs(state.monsoon) * 0.28);
+      const bufferDamping = (state.storage / 100) * storageEffectiveness * 18;
+      const pvi = Math.round(Math.max(8, Math.min(99, baseVol + shockVol - bufferDamping)));
+
+      // G. Generate 8-Week Trajectory (Mean + 90% Confidence Cone)
+      const forecastMean = [];
+      const forecastUpper = [];
+      const forecastLower = [];
+      const supplySeries = [];
+      const demandSeries = [];
+
+      const spot = crop.basePrice;
+      const targetPrice = spot * (1 + rawPriceDeltaPct);
+
+      for (let w = 1; w <= 8; w++) {
+        // S-curve / damped approach to new equilibrium + slight cyclical market wave
+        const progress = 1 - Math.exp(-w / 3.2);
+        const marketWave = Math.sin(w * 0.9) * (pvi / 100) * spot * 0.035;
+        const mean = Math.max(400, Math.round(spot + (targetPrice - spot) * progress + marketWave));
+
+        // Uncertainty cone widens proportional to sqrt(week) and PVI
+        const spreadRatio = (pvi / 100) * 0.145 * Math.sqrt(w);
+        const upper = Math.round(mean * (1 + spreadRatio));
+        const lower = Math.max(300, Math.round(mean * (1 - spreadRatio * 0.82)));
+
+        forecastMean.push(mean);
+        forecastUpper.push(upper);
+        forecastLower.push(lower);
+
+        // Weekly Supply & Demand trajectory for Bar Mode
+        const weekSupply = Math.round((crop.baseSupply + (adjSupply - crop.baseSupply) * progress) / 4);
+        const weekDemand = Math.round((crop.baseDemand + (adjDemand - crop.baseDemand) * progress) / 4);
+        supplySeries.push(weekSupply);
+        demandSeries.push(weekDemand);
+      }
+
+      // H. Regional Mandi Computation & Arbitrage
+      const mandisComputed = crop.mandis.map(m => {
+        const localPrice = Math.round(spot + m.priceOffset * (1 + logisticsCostPush * 1.4));
+        const localMismatch = mismatchPct + (m.localBias * 100);
+        const proj30d = Math.round(forecastMean[3] + m.priceOffset * (1 + logisticsCostPush * 1.6) - (m.localBias * spot * 0.2));
+        const arrivalFactor = Math.max(0.45, 1 + rainImpact + logisticsSupplyDrag);
+        const arrivals = Math.round(m.arrivals * arrivalFactor);
+
+        let signal = 'HOLD';
+        let signalClass = 'bg-slate-700/60 text-slate-200 border-slate-500/30';
+        if (localMismatch < -10) {
+          signal = 'DIVERT IN';
+          signalClass = 'bg-alert/20 text-red-300 border-alert/40';
+        } else if (localMismatch > 12) {
+          signal = 'ROUTE OUT';
+          signalClass = 'bg-chlorophyll/20 text-emerald-300 border-chlorophyll/40';
+        } else if (proj30d > localPrice * 1.09) {
+          signal = 'STORE / HOLD';
+          signalClass = 'bg-harvest/20 text-amber-300 border-harvest/40';
+        } else if (proj30d < localPrice * 0.94) {
+          signal = 'LIQUIDATE';
+          signalClass = 'bg-monsoon/20 text-cyan-300 border-monsoon/40';
+        }
+
+        return { ...m, spot: localPrice, proj30d, arrivals, localMismatch, signal, signalClass };
+      });
+
+      // Compute corridors net arbitrage
+      const corridorsComputed = crop.corridors.map(c => {
+        const src = mandisComputed[c.from];
+        const dst = mandisComputed[c.to];
+        const adjFreight = Math.round(c.freight * (1 + state.logistics / 100));
+        const transitLossPct = +(crop.perishability * 4.5 + (state.logistics * 0.04)).toFixed(1);
+        const grossSpread = dst.spot - src.spot;
+        const netArbitrage = Math.round(grossSpread - adjFreight - (src.spot * (transitLossPct / 100)));
+        return { ...c, src, dst, adjFreight, transitLossPct, grossSpread, netArbitrage };
+      });
+
+      // Best Arbitrage Corridor
+      const bestCorridor = [...corridorsComputed].sort((a, b) => b.netArbitrage - a.netArbitrage)[0];
+
+      return {
+        crop,
+        spot,
+        adjSupply,
+        adjDemand,
+        mismatchMT,
+        mismatchPct,
+        pvi,
+        forecastMean,
+        forecastUpper,
+        forecastLower,
+        supplySeries,
+        demandSeries,
+        peakForecast: forecastMean[7],
+        mandisComputed,
+        corridorsComputed,
+        bestCorridor
+      };
+    }
+
+    // =========================================================================
+    // 4. UI RENDERING FUNCTIONS
+    // =========================================================================
+    function renderAll() {
+      const sim = runSimulation();
+      renderKPIs(sim);
+      renderChart(sim);
+      renderMap(sim);
+      renderAdvisory(sim);
+      renderMandiTable(sim);
+      renderControlsUI();
+    }
+
+    function renderKPIs(sim) {
+      // KPI 1: Price
+      const pctChange = ((sim.peakForecast - sim.spot) / sim.spot) * 100;
+      document.getElementById('kpiPredictedPrice').textContent = `₹${sim.peakForecast.toLocaleString('en-IN')}`;
+      document.getElementById('kpiSpotPrice').textContent = `₹${sim.spot.toLocaleString('en-IN')}/qtl`;
+      document.getElementById('kpiBenchmarkMandi').textContent = sim.crop.benchmark;
+
+      const priceBadge = document.getElementById('kpiPriceBadge');
+      const sign = pctChange >= 0 ? '+' : '';
+      priceBadge.textContent = `${sign}${pctChange.toFixed(1)}% (8w)`;
+      if (pctChange > 12) {
+        priceBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-alert/20 text-red-300 border border-alert/40';
+      } else if (pctChange < -8) {
+        priceBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-chlorophyll/20 text-emerald-300 border border-chlorophyll/40';
+      } else {
+        priceBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-harvest/20 text-amber-300 border border-harvest/40';
+      }
+
+      // KPI 2: Mismatch
+      const mPctEl = document.getElementById('kpiMismatchPct');
+      const mSign = sim.mismatchPct >= 0 ? '+' : '';
+      mPctEl.textContent = `${mSign}${sim.mismatchPct.toFixed(1)}%`;
+      document.getElementById('kpiMismatchMT').textContent = `(${mSign}${Math.round(sim.mismatchMT)}k MT)`;
+
+      const mBadge = document.getElementById('kpiMismatchBadge');
+      const mBar = document.getElementById('kpiMismatchBar');
+      const clampedWidth = Math.min(50, Math.abs(sim.mismatchPct) * 1.4);
+
+      if (sim.mismatchPct < -4) {
+        mPctEl.className = 'text-2xl sm:text-3xl font-display font-bold font-mono text-alert';
+        mBadge.textContent = 'DEFICIT';
+        mBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-alert/20 text-red-300 border border-alert/40';
+        mBar.style.left = `${50 - clampedWidth}%`;
+        mBar.style.width = `${clampedWidth}%`;
+        mBar.style.backgroundColor = '#EF4444';
+      } else if (sim.mismatchPct > 4) {
+        mPctEl.className = 'text-2xl sm:text-3xl font-display font-bold font-mono text-chlorophyll';
+        mBadge.textContent = 'SURPLUS';
+        mBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-chlorophyll/20 text-emerald-300 border border-chlorophyll/40';
+        mBar.style.left = '50%';
+        mBar.style.width = `${clampedWidth}%`;
+        mBar.style.backgroundColor = '#10B981';
+      } else {
+        mPctEl.className = 'text-2xl sm:text-3xl font-display font-bold font-mono text-monsoon';
+        mBadge.textContent = 'BALANCED';
+        mBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-monsoon/20 text-cyan-300 border border-monsoon/40';
+        mBar.style.left = '46%';
+        mBar.style.width = '8%';
+        mBar.style.backgroundColor = '#06B6D4';
+      }
+
+      // KPI 3: Volatility Index
+      document.getElementById('kpiPviScore').textContent = sim.pvi;
+      const swingPct = ((sim.forecastUpper[3] - sim.forecastLower[3]) / (2 * sim.forecastMean[3]) * 100).toFixed(1);
+      document.getElementById('kpiSwingRange').textContent = `±${swingPct}%`;
+
+      const pviBadge = document.getElementById('kpiPviBadge');
+      if (sim.pvi >= 70) {
+        pviBadge.textContent = 'EXTREME RISK';
+        pviBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-alert/20 text-red-300 border border-alert/40';
+      } else if (sim.pvi >= 45) {
+        pviBadge.textContent = 'ELEVATED';
+        pviBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-harvest/20 text-amber-300 border border-harvest/40';
+      } else {
+        pviBadge.textContent = 'STABLE';
+        pviBadge.className = 'text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold bg-chlorophyll/20 text-emerald-300 border border-chlorophyll/40';
+      }
+
+      // KPI 4: Arbitrage
+      const best = sim.bestCorridor;
+      document.getElementById('kpiArbSpread').textContent = `${best.netArbitrage >= 0 ? '+' : ''}₹${best.netArbitrage}`;
+      document.getElementById('kpiArbRoute').textContent = `${best.src.name.split(' ')[0]} → ${best.dst.name.split(' ')[0]}`;
+
+      // Elasticity footer
+      const perishLabel = sim.crop.perishability > 0.7 ? 'Extreme' : sim.crop.perishability > 0.4 ? 'Moderate' : 'Low (Storable)';
+      document.getElementById('elasticityReadout').textContent = `Demand Elasticity (ε): -${sim.crop.elasticity} | Perishability: ${perishLabel}`;
+    }
+
+    function renderChart(sim) {
+      const ctx = document.getElementById('mainForecastChart').getContext('2d');
+      const labels = ['W-5', 'W-4', 'W-3', 'W-2', 'W-1', 'NOW', 'W+1', 'W+2', 'W+3', 'W+4', 'W+5', 'W+6', 'W+7', 'W+8'];
+
+      let config;
+
+      if (state.chartMode === 'price') {
+        document.getElementById('chartTitle').textContent = `${sim.crop.name} Price Volatility Cone & Equilibrium Forecast`;
+        const histData = [...sim.crop.history, null, null, null, null, null, null, null, null];
+        const pad = [null, null, null, null, null, sim.spot];
+        const meanData = [...pad, ...sim.forecastMean];
+        const upperData = [...pad, ...sim.forecastUpper];
+        const lowerData = [...pad, ...sim.forecastLower];
+
+        config = {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Upper 90% Band',
+                data: upperData,
+                borderColor: 'rgba(245, 166, 35, 0.35)',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                pointRadius: 0,
+                tension: 0.32,
+                fill: false
+              },
+              {
+                label: 'Lower 90% Band',
+                data: lowerData,
+                borderColor: 'rgba(245, 166, 35, 0.35)',
+                borderWidth: 1,
+                borderDash: [4, 4],
+                pointRadius: 0,
+                tension: 0.32,
+                backgroundColor: 'rgba(245, 166, 35, 0.13)',
+                fill: 0 // Fills neatly up to dataset 0 (Upper Band)
+              },
+              {
+                label: 'Predicted Equilibrium (₹/qtl)',
+                data: meanData,
+                borderColor: '#F5A623',
+                borderWidth: 2.5,
+                pointBackgroundColor: '#F5A623',
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                tension: 0.32,
+                fill: false
+              },
+              {
+                label: 'Historical Spot (₹/qtl)',
+                data: histData,
+                borderColor: '#06B6D4',
+                borderWidth: 2.5,
+                pointBackgroundColor: '#06B6D4',
+                pointRadius: 3.5,
+                pointHoverRadius: 6,
+                tension: 0.25,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 220 },
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(7, 12, 9, 0.94)',
+                borderColor: 'rgba(16, 185, 129, 0.3)',
+                borderWidth: 1,
+                titleFont: { family: 'JetBrains Mono', size: 12 },
+                bodyFont: { family: 'JetBrains Mono', size: 11 },
+                padding: 10,
+                callbacks: {
+                  label: (ctx) => ctx.raw !== null ? `${ctx.dataset.label}: ₹${ctx.raw.toLocaleString('en-IN')}` : null
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(255,255,255,0.04)' },
+                ticks: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 11 } }
+              },
+              y: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: {
+                  color: '#94A3B8',
+                  font: { family: 'JetBrains Mono', size: 11 },
+                  callback: v => '₹' + v.toLocaleString('en-IN')
+                }
+              }
+            }
+          }
+        };
+      } else {
+        document.getElementById('chartTitle').textContent = `${sim.crop.name} Weekly Supply vs. Demand Gap ('000 MT)`;
+        config = {
+          type: 'bar',
+          data: {
+            labels: ['W+1', 'W+2', 'W+3', 'W+4', 'W+5', 'W+6', 'W+7', 'W+8'],
+            datasets: [
+              {
+                label: 'Projected Supply (k MT)',
+                data: sim.supplySeries,
+                backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                borderRadius: 6
+              },
+              {
+                label: 'Projected Demand (k MT)',
+                data: sim.demandSeries,
+                backgroundColor: 'rgba(245, 166, 35, 0.75)',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 220 },
+            plugins: {
+              legend: {
+                display: true,
+                labels: { color: '#CBD5E1', font: { family: 'JetBrains Mono', size: 11 } }
+              },
+              tooltip: {
+                backgroundColor: 'rgba(7, 12, 9, 0.94)',
+                borderColor: 'rgba(16, 185, 129, 0.3)',
+                borderWidth: 1,
+                bodyFont: { family: 'JetBrains Mono', size: 11 }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 11 } }
+              },
+              y: {
+                grid: { color: 'rgba(255,255,255,0.05)' },
+                ticks: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 11 }, callback: v => v + 'k MT' }
+              }
+            }
+          }
+        };
+      }
+
+      if (mainChart) mainChart.destroy();
+      mainChart = new Chart(ctx, config);
+    }
+
+    function renderMap(sim) {
+      const flowsGroup = document.getElementById('mapFlows');
+      const nodesGroup = document.getElementById('mapNodes');
+      flowsGroup.innerHTML = '';
+      nodesGroup.innerHTML = '';
+
+      if (state.selectedCorridorIdx >= sim.corridorsComputed.length) {
+        state.selectedCorridorIdx = 0;
+      }
+
+      // Draw animated bezier flow curves
+      sim.corridorsComputed.forEach((c, idx) => {
+        const isSelected = idx === state.selectedCorridorIdx;
+        const mx = (c.src.x + c.dst.x) / 2 + (idx % 2 === 0 ? -18 : 18);
+        const my = (c.src.y + c.dst.y) / 2 - 14;
+        const strokeColor = c.netArbitrage > 100 ? '#10B981' : c.netArbitrage > 0 ? '#F5A623' : '#64748B';
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', `M ${c.src.x} ${c.src.y} Q ${mx} ${my} ${c.dst.x} ${c.dst.y}`);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', strokeColor);
+        path.setAttribute('stroke-width', isSelected ? '2.8' : '1.4');
+        path.setAttribute('opacity', isSelected ? '0.95' : '0.45');
+        path.setAttribute('class', 'flow-line cursor-pointer');
+        path.addEventListener('click', () => {
+          state.selectedCorridorIdx = idx;
+          renderMap(sim);
+        });
+        flowsGroup.appendChild(path);
+      });
+
+      // Draw Mandi Hub Nodes
+      sim.mandisComputed.forEach((m) => {
+        const isSurplus = m.role === 'Surplus Hub';
+        const color = isSurplus ? '#10B981' : '#EF4444';
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+        // Pulse ring
+        const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        pulse.setAttribute('cx', m.x);
+        pulse.setAttribute('cy', m.y);
+        pulse.setAttribute('r', '7');
+        pulse.setAttribute('fill', 'none');
+        pulse.setAttribute('stroke', color);
+        pulse.setAttribute('stroke-width', '1.5');
+        pulse.setAttribute('class', 'pulse-ring');
+
+        // Core dot
+        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        dot.setAttribute('cx', m.x);
+        dot.setAttribute('cy', m.y);
+        dot.setAttribute('r', '4.5');
+        dot.setAttribute('fill', color);
+        dot.setAttribute('stroke', '#070C09');
+        dot.setAttribute('stroke-width', '1.5');
+
+        // Label
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('x', m.x + 8);
+        label.setAttribute('y', m.y + 3);
+        label.setAttribute('fill', '#E2ECE6');
+        label.setAttribute('font-size', '9.5');
+        label.setAttribute('font-family', 'JetBrains Mono, monospace');
+        label.textContent = m.name.split(' ')[0];
+
+        g.appendChild(pulse);
+        g.appendChild(dot);
+        g.appendChild(label);
+        nodesGroup.appendChild(g);
+      });
+
+      // Update Right Side Corridor Details
+      const active = sim.corridorsComputed[state.selectedCorridorIdx];
+      document.getElementById('corridorHeadline').textContent = `${active.src.name} → ${active.dst.name}`;
+      document.getElementById('corridorFreight').textContent = `₹${active.adjFreight}/qtl`;
+      document.getElementById('corridorLoss').textContent = `${active.transitLossPct}%`;
+
+      const listEl = document.getElementById('corridorList');
+      listEl.innerHTML = sim.corridorsComputed.map((c, i) => `
+        <button onclick="selectCorridor(${i})" class="w-full text-left p-2.5 rounded-xl border transition flex items-center justify-between text-xs font-mono ${
+          i === state.selectedCorridorIdx
+            ? 'bg-soil-800 border-chlorophyll/40 text-white'
+            : 'bg-soil-900/60 border-white/5 text-slate-400 hover:bg-soil-800/70'
+        }">
+          <span class="truncate pr-2">${c.src.name.split(' ')[0]} → ${c.dst.name.split(' ')[0]}</span>
+          <span class="${c.netArbitrage > 0 ? 'text-chlorophyll' : 'text-alert'} font-semibold shrink-0">
+            ${c.netArbitrage >= 0 ? '+' : ''}₹${c.netArbitrage}
+          </span>
+        </button>
+      `).join('');
+    }
+
+    function renderAdvisory(sim) {
+      const container = document.getElementById('advisoryCard');
+      const deltaPct = ((sim.peakForecast - sim.spot) / sim.spot) * 100;
+      const conf = Math.max(62, Math.min(95, Math.round(96 - sim.pvi * 0.28)));
+      document.getElementById('aiConfidence').textContent = `CONF: ${conf}%`;
+
+      let headline, tag, tagStyle, bullets;
+
+      if (state.persona === 'farmer') {
+        if (deltaPct > 10) {
+          headline = 'Stagger Harvest Liquidation (Hold 40–60%)';
+          tag = 'BULLISH PRICE SPIKE';
+          tagStyle = 'bg-harvest/20 text-amber-300 border-harvest/40';
+          bullets = [
+            `Projected +${deltaPct.toFixed(1)}% upside over 8 weeks due to ${Math.abs(sim.mismatchPct).toFixed(1)}% supply shortfall.`,
+            sim.crop.perishability < 0.5
+              ? `Utilize FPO cold/dry warehousing; storage ROI exceeds carrying costs by ~2.4x.`
+              : `High perishability (${sim.crop.name}): stagger grading & route Grade-A lots to deficit metros.`,
+            `Watch trigger: If export ban is imposed, lock prices immediately via e-NAM forward bids.`
+          ];
+        } else if (deltaPct < -7) {
+          headline = 'Accelerate Spot Sale & Lock MSP / Floor';
+          tag = 'GLUT RISK ALERT';
+          tagStyle = 'bg-alert/20 text-red-300 border-alert/40';
+          bullets = [
+            `Surplus of +${sim.mismatchPct.toFixed(1)}% threatens downward spot pressure toward ₹${sim.forecastLower[5].toLocaleString('en-IN')}/qtl.`,
+            `Sell current ready harvest immediately before peak arrival glut depresses mandi bids.`,
+            `Pool transport via local FPO to target ${sim.bestCorridor.dst.name} (+₹${sim.bestCorridor.netArbitrage}/qtl net).`
+          ];
+        } else {
+          headline = 'Maintain Steady Weekly Market Releases';
+          tag = 'NEUTRAL EQUILIBRIUM';
+          tagStyle = 'bg-chlorophyll/20 text-emerald-300 border-chlorophyll/40';
+          bullets = [
+            `Supply-demand gap (${sim.mismatchPct.toFixed(1)}%) sits inside stable historical corridor.`,
+            `Release 25% of stock weekly to capture average seasonal pricing around ₹${sim.forecastMean[3].toLocaleString('en-IN')}/qtl.`,
+            `Monitor monsoon deviation closely; volatility index currently at ${sim.pvi}/100.`
+          ];
+        }
+      } else if (state.persona === 'trader') {
+        if (sim.bestCorridor.netArbitrage > 120) {
+          headline = `Execute Spatial Arbitrage: ${sim.bestCorridor.src.name.split(' ')[0]} → ${sim.bestCorridor.dst.name.split(' ')[0]}`;
+          tag = 'ARBITRAGE ACTIVE';
+          tagStyle = 'bg-monsoon/20 text-cyan-300 border-monsoon/40';
+          bullets = [
+            `Net corridor margin stands at +₹${sim.bestCorridor.netArbitrage}/qtl after ₹${sim.bestCorridor.adjFreight} freight & ${sim.bestCorridor.transitLossPct}% shrinkage.`,
+            `Volatility cone implies ±${((sim.forecastUpper[3] - sim.forecastLower[3]) / (2 * sim.forecastMean[3]) * 100).toFixed(1)}% 30-day swing—hedge inventory exposure.`,
+            `Procure direct from ${sim.bestCorridor.src.name} where local surplus keeps spot discounted.`
+          ];
+        } else {
+          headline = 'Tighten Inventory Duration & Hedge Freight';
+          tag = 'MARGIN COMPRESSION';
+          tagStyle = 'bg-harvest/20 text-amber-300 border-harvest/40';
+          bullets = [
+            `Cross-regional spreads compressed by logistics shock (+${state.logistics}%).`,
+            `Focus on intra-state rapid turnover; avoid long-haul exposure with ${sim.bestCorridor.transitLossPct}% transit loss.`,
+            `PVI score (${sim.pvi}) indicates elevated tail risk—reduce unhedged warehouse holding.`
+          ];
+        }
+      } else {
+        // Policymaker
+        if (sim.mismatchPct < -8 || deltaPct > 15) {
+          headline = 'Trigger Buffer Stock Release & Retail Intervention';
+          tag = 'INFLATION WARNING';
+          tagStyle = 'bg-alert/20 text-red-300 border-alert/40';
+          bullets = [
+            `Consumer price inflation risk elevated: projected benchmark rising to ₹${sim.peakForecast.toLocaleString('en-IN')}/qtl.`,
+            `Release NAFED/FCI buffer allocations directly into deficit metros (${sim.bestCorridor.dst.name}).`,
+            state.policy === 'open'
+              ? `Consider Minimum Export Price (MEP) or 20% export duty to cool domestic deficit.`
+              : `Deploy rail-rack subsidies to cut ₹${sim.bestCorridor.adjFreight}/qtl freight bottleneck.`
+          ];
+        } else if (sim.mismatchPct > 10) {
+          headline = 'Activate Price Stabilization Fund & Open Exports';
+          tag = 'FARM DISTRESS RISK';
+          tagStyle = 'bg-chlorophyll/20 text-emerald-300 border-chlorophyll/40';
+          bullets = [
+            `Heavy surplus (+${sim.mismatchPct.toFixed(1)}%) risks mandi prices breaching farm cost-of-production.`,
+            `Lift export restrictions immediately to absorb ~${Math.round(sim.crop.exportShare * sim.adjSupply)}k MT overseas.`,
+            `Scale procurement at ${sim.crop.benchmark} to build strategic reserve ahead of next lean season.`
+          ];
+        } else {
+          headline = 'Maintain Non-Interventionist Market Watch';
+          tag = 'STABLE REGIME';
+          tagStyle = 'bg-monsoon/20 text-cyan-300 border-monsoon/40';
+          bullets = [
+            `Price trajectory remains within CPI food inflation comfort band.`,
+            `Cold storage utilization at ${state.storage}% provides adequate shock absorption.`,
+            `Continue real-time APMC arrival telemetry monitoring for early weather anomalies.`
+          ];
+        }
+      }
+
+      container.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <h3 class="font-display font-semibold text-sm text-white leading-snug">${headline}</h3>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded border shrink-0 ${tagStyle}">${tag}</span>
+        </div>
+        <ul class="space-y-2 text-xs text-slate-300 leading-relaxed pt-1">
+          ${bullets.map(b => `
+            <li class="flex items-start gap-2">
+              <span class="text-chlorophyll mt-0.5">▸</span>
+              <span>${b}</span>
+            </li>
+          `).join('')}
+        </ul>
+      `;
+    }
+
+    function renderMandiTable(sim) {
+      document.getElementById('tableCropName').textContent = sim.crop.name;
+      const tbody = document.getElementById('mandiTableBody');
+
+      tbody.innerHTML = sim.mandisComputed.map(m => {
+        const diff = ((m.proj30d - m.spot) / m.spot) * 100;
+        const diffColor = diff >= 0 ? 'text-harvest' : 'text-chlorophyll';
+        const mismatchColor = m.localMismatch < -5 ? 'text-alert' : m.localMismatch > 5 ? 'text-chlorophyll' : 'text-slate-300';
+
+        return `
+          <tr class="hover:bg-white/[0.02] transition">
+            <td class="py-3 px-3 font-medium text-white">${m.name}</td>
+            <td class="py-3 px-3">
+              <span class="text-[10px] px-2 py-0.5 rounded ${m.role === 'Surplus Hub' ? 'bg-chlorophyll/10 text-chlorophyll' : 'bg-alert/10 text-red-300'}">
+                ${m.role}
+              </span>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-200">₹${m.spot.toLocaleString('en-IN')}</td>
+            <td class="py-3 px-3 text-right">
+              <span class="text-white">₹${m.proj30d.toLocaleString('en-IN')}</span>
+              <span class="text-[10px] ml-1 ${diffColor}">(${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%)</span>
+            </td>
+            <td class="py-3 px-3 text-right text-slate-300">${m.arrivals.toLocaleString('en-IN')} MT</td>
+            <td class="py-3 px-3 text-right font-semibold ${mismatchColor}">
+              ${m.localMismatch >= 0 ? '+' : ''}${m.localMismatch.toFixed(1)}%
+            </td>
+            <td class="py-3 px-3 text-center">
+              <span class="text-[10px] px-2.5 py-1 rounded-full border font-semibold ${m.signalClass}">${m.signal}</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderControlsUI() {
+      // Slider Labels
+      const mLabel = state.monsoon < -15 ? 'Drought' : state.monsoon > 15 ? 'Excess/Flood' : 'Normal';
+      document.getElementById('valMonsoon').textContent = `${state.monsoon > 0 ? '+' : ''}${state.monsoon}% (${mLabel})`;
+      document.getElementById('valLogistics').textContent = `+${state.logistics}%`;
+      document.getElementById('valStorage').textContent = `${state.storage}%`;
+      document.getElementById('valDemand').textContent = `${state.demandSurge > 0 ? '+' : ''}${state.demandSurge}%`;
+
+      // Sync actual input values (for presets/reset)
+      document.getElementById('sliderMonsoon').value = state.monsoon;
+      document.getElementById('sliderLogistics').value = state.logistics;
+      document.getElementById('sliderStorage').value = state.storage;
+      document.getElementById('sliderDemand').value = state.demandSurge;
+
+      // Policy active button
+      document.querySelectorAll('.policy-btn').forEach(btn => {
+        const active = btn.dataset.policy === state.policy;
+        btn.className = `policy-btn py-1.5 rounded text-center transition ${
+          active ? 'bg-chlorophyll/25 text-chlorophyll border border-chlorophyll/40 font-semibold' : 'text-slate-400 hover:text-white'
+        }`;
+      });
+
+      // Persona active button
+      document.querySelectorAll('.persona-btn').forEach(btn => {
+        const active = btn.dataset.persona === state.persona;
+        btn.className = `persona-btn py-1.5 rounded transition ${
+          active ? 'bg-harvest/20 text-amber-300 border border-harvest/40 font-semibold' : 'text-slate-400 hover:text-white'
+        }`;
+      });
+
+      // Chart View active button
+      const pBtn = document.getElementById('viewPriceBtn');
+      const gBtn = document.getElementById('viewGapBtn');
+      if (state.chartMode === 'price') {
+        pBtn.className = 'px-2.5 py-1 rounded bg-chlorophyll/20 text-chlorophyll border border-chlorophyll/30 transition';
+        gBtn.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-white transition';
+      } else {
+        gBtn.className = 'px-2.5 py-1 rounded bg-chlorophyll/20 text-chlorophyll border border-chlorophyll/30 transition';
+        pBtn.className = 'px-2.5 py-1 rounded text-slate-400 hover:text-white transition';
+      }
+    }
+
+    // =========================================================================
+    // 5. INITIALIZATION & EVENT LISTENERS
+    // =========================================================================
+    function initStaticUI() {
+      // Populate Commodity Tabs
+      const tabsEl = document.getElementById('commodityTabs');
+      tabsEl.innerHTML = Object.values(COMMODITIES).map(c => `
+        <button data-crop="${c.id}" class="crop-tab px-3 py-1.5 rounded-lg text-xs font-mono transition flex items-center gap-1.5 whitespace-nowrap">
+          <span>${c.icon}</span>
+          <span>${c.name}</span>
+        </button>
+      `).join('');
+
+      const updateCropTabs = () => {
+        document.querySelectorAll('.crop-tab').forEach(btn => {
+          const active = btn.dataset.crop === state.cropId;
+          btn.className = `crop-tab px-3 py-1.5 rounded-lg text-xs font-mono transition flex items-center gap-1.5 whitespace-nowrap ${
+            active
+              ? 'bg-chlorophyll text-soil-950 font-bold shadow-md shadow-chlorophyll/25'
+              : 'text-slate-300 hover:bg-soil-800 hover:text-white'
+          }`;
+        });
+      };
+
+      document.querySelectorAll('.crop-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.cropId = btn.dataset.crop;
+          state.selectedCorridorIdx = 0;
+          updateCropTabs();
+          renderAll();
+        });
+      });
+      updateCropTabs();
+
+      // Populate Top Live Ticker (duplicated for seamless infinite loop)
+      const tickerItems = [
+        { name: 'ONION // LASALGAON', price: '₹2,650', delta: '+4.2%', status: 'TIGHT' },
+        { name: 'TOMATO // KOLAR', price: '₹3,100', delta: '+8.7%', status: 'HIGH VOL' },
+        { name: 'WHEAT // KHANNA', price: '₹2,480', delta: '+0.9%', status: 'STABLE' },
+        { name: 'POTATO // AGRA', price: '₹1,820', delta: '-1.8%', status: 'SURPLUS' },
+        { name: 'COTTON // RAJKOT', price: '₹7,150', delta: '+2.1%', status: 'EXPORT LED' },
+        { name: 'IMD MONSOON INDEX', price: '-6.4% LPA', delta: 'WATCH', status: 'EL NIÑO RISK' }
+      ];
+      const tickerHTML = [...tickerItems, ...tickerItems].map(item => `
+        <span class="flex items-center gap-2">
+          <span class="text-slate-500">●</span>
+          <span class="text-white font-semibold">${item.name}</span>
+          <span class="text-monsoon">${item.price}</span>
+          <span class="${item.delta.startsWith('+') ? 'text-harvest' : item.delta.startsWith('-') ? 'text-chlorophyll' : 'text-alert'}">${item.delta}</span>
+          <span class="text-[10px] px-1.5 py-0.2 rounded bg-white/5 text-slate-400">${item.status}</span>
+        </span>
+      `).join('');
+      document.getElementById('liveTicker').innerHTML = tickerHTML;
+
+      // Bind Sliders
+      document.getElementById('sliderMonsoon').addEventListener('input', e => { state.monsoon = +e.target.value; renderAll(); });
+      document.getElementById('sliderLogistics').addEventListener('input', e => { state.logistics = +e.target.value; renderAll(); });
+      document.getElementById('sliderStorage').addEventListener('input', e => { state.storage = +e.target.value; renderAll(); });
+      document.getElementById('sliderDemand').addEventListener('input', e => { state.demandSurge = +e.target.value; renderAll(); });
+
+      // Bind Policy Buttons
+      document.querySelectorAll('.policy-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.policy = btn.dataset.policy; renderAll(); });
+      });
+
+      // Bind Persona Buttons
+      document.querySelectorAll('.persona-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.persona = btn.dataset.persona; renderAll(); });
+      });
+
+      // Bind Chart View Toggle
+      document.getElementById('viewPriceBtn').addEventListener('click', () => { state.chartMode = 'price'; renderAll(); });
+      document.getElementById('viewGapBtn').addEventListener('click', () => { state.chartMode = 'gap'; renderAll(); });
+
+      // Reset Button
+      document.getElementById('resetBtn').addEventListener('click', () => applyPreset('baseline'));
+    }
+
+    // Global Helpers for Inline Handlers
+    window.selectCorridor = function(idx) {
+      state.selectedCorridorIdx = idx;
+      renderAll();
+    };
+
+    window.applyPreset = function(preset) {
+      if (preset === 'baseline') {
+        state.monsoon = 0; state.logistics = 0; state.storage = 60; state.demandSurge = 0; state.policy = 'duty';
+      } else if (preset === 'drought') {
+        state.monsoon = -32; state.logistics = 12; state.storage = 35; state.demandSurge = 8; state.policy = 'open';
+      } else if (preset === 'glut') {
+        state.monsoon = 8; state.logistics = 0; state.storage = 88; state.demandSurge = -10; state.policy = 'ban';
+      } else if (preset === 'logistics') {
+        state.monsoon = -10; state.logistics = 38; state.storage = 48; state.demandSurge = 18; state.policy = 'open';
+      }
+      renderAll();
+    };
+
+    // Boot Engine
+    initStaticUI();
+    renderAll();
+  </script>
+</body>
+</html>
